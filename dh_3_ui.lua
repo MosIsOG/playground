@@ -1,4 +1,4 @@
-﻿-- dh_3_ui.lua  (auto-generated split)
+-- dh_3_ui.lua  (auto-generated split)
 local S               = getgenv().__DH
 local Config          = S.Config
 local DefaultConfig   = S.DefaultConfig

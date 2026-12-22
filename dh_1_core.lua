@@ -1,4 +1,4 @@
-﻿-- Jitler Hub ESP (merged + fixed, v4)
+-- Jitler Hub ESP (merged + fixed, v4)
 -- Players = HP / LF / PT bars (BillboardGui style) + Walkspeed Multiplier
 -- NPCs    = Green HP bar, no name
 -- Auto Parry / Dodge tab + Parry Table window (spreadsheet-style editor)

@@ -1,4 +1,4 @@
-﻿-- dh_2_parry.lua  (auto-generated split)
+-- dh_2_parry.lua  (auto-generated split)
 local S               = getgenv().__DH
 local Config          = S.Config
 local ConfigFolder    = S.ConfigFolder
