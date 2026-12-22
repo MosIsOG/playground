@@ -1,45 +1,22 @@
--- dh_3_ui.lua  (auto-generated split)
-local S               = getgenv().__DH
-local Config          = S.Config
-local DefaultConfig   = S.DefaultConfig
-local copyTable       = S.copyTable
-local Configs         = S.Configs
-local QueueSave       = S.QueueSave
-local SaveConfigs     = S.SaveConfigs
-local Library         = S.Library
-local ThemeManager    = S.ThemeManager
-local SaveManager     = S.SaveManager
-local Options         = S.Options
-local Toggles         = S.Toggles
-local Connections     = S.Connections
-local Tabs            = S.Tabs
-local GuiParent       = S.GuiParent
-local Players         = S.Players
-local RunService      = S.RunService
-local Workspace       = S.Workspace
-local TweenService    = S.TweenService
-local UserInputService = S.UserInputService
-local ReplicatedStorage = S.ReplicatedStorage
-local TeleportService = S.TeleportService
-local HttpService     = S.HttpService
-local LocalPlayer     = S.LocalPlayer
-local StartWalkspeed  = S.StartWalkspeed
-local StopWalkspeed   = S.StopWalkspeed
-local fetchServers    = S.fetchServers
-local ParryData       = S.ParryData
-local ParryStyles     = S.ParryStyles
-local DoParry         = S.DoParry
-local DoDodge         = S.DoDodge
-local GetRemote       = S.GetRemote
-local UnknownLog      = S.UnknownLog
-local RegisterAnim    = S.RegisterAnim
-local Touch           = S.Touch
-local ResetEntry      = S.ResetEntry
-local IsModified      = S.IsModified
-local Overrides       = S.Overrides
-local CustomEntries   = S.CustomEntries
-local QueueOverrideSave = S.QueueOverrideSave
-local SaveOverrides   = S.SaveOverrides
+-- dh_3_ui.lua
+local S=getgenv().__DH
+local Config=S.Config; local DefaultConfig=S.DefaultConfig; local copyTable=S.copyTable
+local Configs=S.Configs; local QueueSave=S.QueueSave; local SaveConfigs=S.SaveConfigs
+local Library=S.Library; local ThemeManager=S.ThemeManager; local SaveManager=S.SaveManager
+local Options=S.Options; local Toggles=S.Toggles; local Connections=S.Connections
+local Tabs=S.Tabs; local GuiParent=S.GuiParent
+local Players=S.Players; local RunService=S.RunService; local Workspace=S.Workspace
+local TweenService=S.TweenService; local UserInputService=S.UserInputService
+local ReplicatedStorage=S.ReplicatedStorage; local TeleportService=S.TeleportService
+local HttpService=S.HttpService; local LocalPlayer=S.LocalPlayer
+local StartWalkspeed=S.StartWalkspeed; local StopWalkspeed=S.StopWalkspeed; local fetchServers=S.fetchServers
+local ParryData=S.ParryData; local ParryStyles=S.ParryStyles
+local DoParry=S.DoParry; local DoDodge=S.DoDodge; local GetRemote=S.GetRemote
+local UnknownLog=S.UnknownLog; local RegisterAnim=S.RegisterAnim
+local Touch=S.Touch; local ResetEntry=S.ResetEntry; local IsModified=S.IsModified
+local Overrides=S.Overrides; local CustomEntries=S.CustomEntries
+local QueueOverrideSave=S.QueueOverrideSave; local SaveOverrides=S.SaveOverrides
+
 -- ==================== AUTO PARRY TAB (UI) ====================
 local ParryGroup = Tabs.Parry:AddLeftGroupbox("Auto Parry")
 local ParryTune = Tabs.Parry:AddRightGroupbox("Tuning")
@@ -1228,76 +1205,6 @@ BrowserGroup:AddButton({
     end,
 })
 
--- ==================== CROW DISPATCH BOOST ====================
--- Watches workspace.Thrown for CrowMission_ActiveCrow each frame.
--- When found and CrowBoost is on, nudges the crow forward and re-sends
--- the crowPosition event (same call the game uses) so the server follows.
-
-local CrowConn
-local CrowStatusLabel
-local _CrowEvent  -- lazily resolved
-
-local function GetCrowEvent()
-    if not (_CrowEvent and _CrowEvent.Parent) then
-        local events = game:GetService("ReplicatedStorage"):FindFirstChild("EVENTS")
-        _CrowEvent = events and events:FindFirstChild("CrowMissionEvent")
-    end
-    return _CrowEvent
-end
-
-local function StopCrowBoost()
-    if CrowConn then CrowConn:Disconnect(); CrowConn = nil end
-end
-
-local function StartCrowBoost()
-    StopCrowBoost()
-    CrowConn = RunService.RenderStepped:Connect(function(dt)
-        if not Config.Enabled or not Config.CrowBoost then
-            if CrowStatusLabel then CrowStatusLabel:SetText("Status: Disabled") end
-            return
-        end
-
-        local thrown = Workspace:FindFirstChild("Thrown")
-        local crow = thrown and thrown:FindFirstChild("CrowMission_ActiveCrow")
-
-        if not crow or not crow.PrimaryPart then
-            if CrowStatusLabel then CrowStatusLabel:SetText("Status: No crow active") end
-            return
-        end
-
-        if CrowStatusLabel then CrowStatusLabel:SetText("Status: Boosting!") end
-
-        local pp  = crow.PrimaryPart
-        local newCF = pp.CFrame + pp.CFrame.LookVector * (Config.CrowBoostSpeed * dt)
-        pp.CFrame = newCF
-
-        local ev = GetCrowEvent()
-        if ev then pcall(ev.FireServer, ev, "crowPosition", newCF.Position) end
-    end)
-end
-
-StartCrowBoost()
-table.insert(Connections, { Disconnect = StopCrowBoost })
-
-local CrowGroup = Tabs.Join:AddRightGroupbox("Crow Dispatch")
-
-CrowGroup:AddToggle("CrowBoost", {
-    Text = "Crow Speed Boost",
-    Default = Config.CrowBoost,
-    Tooltip = "Boosts crow speed during Crow Dispatch missions. Auto-detects the active crow.",
-    Callback = function(v) Config.CrowBoost = v QueueSave() end,
-})
-
-CrowGroup:AddSlider("CrowBoostSpeed", {
-    Text = "Extra Speed",
-    Default = Config.CrowBoostSpeed,
-    Min = 10, Max = 300, Rounding = 0, Suffix = " studs/s",
-    Tooltip = "Extra studs/second on top of the crow's normal speed. Lower if the crow snaps back.",
-    Callback = function(v) Config.CrowBoostSpeed = v QueueSave() end,
-})
-
-CrowStatusLabel = CrowGroup:AddLabel("Status: No crow active", true)
-
 -- ==================== CONFIG TAB ====================
 local ConfigGroup = Tabs.Config:AddLeftGroupbox("Config Management")
 local CurrentLabel = ConfigGroup:AddLabel("Current Config: " .. S.CurrentConfig)
@@ -1315,12 +1222,9 @@ local function ApplyNamedConfig(name)
     applyingConfig = true
 
     S.CurrentConfig = name
-    -- mutate Config in-place (keeps all parts' closures pointing at the same table)
-    for k in pairs(Config) do Config[k] = nil end
-    for k, v in pairs(DefaultConfig) do Config[k] = v end
-    for k, v in pairs(Configs[name]) do
-        if DefaultConfig[k] ~= nil then Config[k] = v end
-    end
+    for k in pairs(Config) do Config[k]=nil end
+    for k,v in pairs(DefaultConfig) do Config[k]=v end
+    for k,v in pairs(Configs[name]) do if DefaultConfig[k]~=nil then Config[k]=v end end
 
     -- push values into the UI
     for k, v in pairs(Config) do

@@ -53,7 +53,6 @@ local VirtualInputManager = game:GetService("VirtualInputManager")
 local UserInputService = game:GetService("UserInputService")
 local LocalPlayer = Players.LocalPlayer
 
--- Bridge shared state
 local S = getgenv().__DH
 
 -- ==================== CONFIG ====================
@@ -91,9 +90,6 @@ local DefaultConfig = {
 
     WalkspeedMode = "Direct",   -- "Direct" (plain WalkSpeed) or "Velocity" (BodyVelocity bypass)
     WalkspeedThreshold = 1.5,   -- Direct→Velocity crossover in Auto; also the safe Direct cap
-
-    CrowBoost = false,
-    CrowBoostSpeed = 60,  -- extra studs/second added on top of normal crow movement
 }
 
 local function copyTable(t)
@@ -716,34 +712,15 @@ end)
 table.insert(Connections, EspConn)
 
 
--- ── Export shared state to bridge table ───────────────────────────────────
-S.Config           = Config
-S.DefaultConfig    = DefaultConfig
-S.copyTable        = copyTable
-S.Configs          = Configs
-S.ConfigFolder     = ConfigFolder
-S.QueueSave        = QueueSave
-S.SaveConfigs      = SaveConfigs
-S.Library          = Library
-S.ThemeManager     = ThemeManager
-S.SaveManager      = SaveManager
-S.Options          = Options
-S.Toggles          = Toggles
-S.Connections      = Connections
-S.Tabs             = Tabs
-S.GuiParent        = GuiParent
-S.Players          = Players
-S.RunService       = RunService
-S.Workspace        = Workspace
-S.TweenService     = TweenService
-S.UserInputService = UserInputService
-S.ReplicatedStorage  = ReplicatedStorage
-S.TeleportService  = TeleportService
-S.HttpService      = HttpService
-S.VirtualInputManager = VirtualInputManager
-S.LocalPlayer      = LocalPlayer
-S.GetHumanoid      = GetHumanoid
-S.StartWalkspeed   = StartWalkspeed
-S.StopWalkspeed    = StopWalkspeed
-S.fetchServers     = fetchServers
-print("[DH] Core loaded")
+S.Config=Config; S.DefaultConfig=DefaultConfig; S.copyTable=copyTable
+S.Configs=Configs; S.ConfigFolder=ConfigFolder; S.QueueSave=QueueSave; S.SaveConfigs=SaveConfigs
+S.Library=Library; S.ThemeManager=ThemeManager; S.SaveManager=SaveManager
+S.Options=Options; S.Toggles=Toggles; S.Connections=Connections
+S.Tabs=Tabs; S.GuiParent=GuiParent
+S.Players=Players; S.RunService=RunService; S.Workspace=Workspace
+S.TweenService=TweenService; S.UserInputService=UserInputService
+S.ReplicatedStorage=ReplicatedStorage; S.TeleportService=TeleportService
+S.HttpService=HttpService; S.VirtualInputManager=VirtualInputManager; S.LocalPlayer=LocalPlayer
+S.GetHumanoid=GetHumanoid; S.StartWalkspeed=StartWalkspeed; S.StopWalkspeed=StopWalkspeed
+S.fetchServers=fetchServers
+print('[DH] Core loaded')

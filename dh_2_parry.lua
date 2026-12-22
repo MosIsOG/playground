@@ -1,15 +1,10 @@
--- dh_2_parry.lua  (auto-generated split)
-local S               = getgenv().__DH
-local Config          = S.Config
-local ConfigFolder    = S.ConfigFolder
-local HttpService     = S.HttpService
-local ReplicatedStorage = S.ReplicatedStorage
-local VirtualInputManager = S.VirtualInputManager
-local RunService      = S.RunService
-local Workspace       = S.Workspace
-local LocalPlayer     = S.LocalPlayer
-local Players         = S.Players
-local Connections     = S.Connections
+-- dh_2_parry.lua
+local S=getgenv().__DH
+local Config=S.Config; local ConfigFolder=S.ConfigFolder; local HttpService=S.HttpService
+local ReplicatedStorage=S.ReplicatedStorage; local VirtualInputManager=S.VirtualInputManager
+local RunService=S.RunService; local Workspace=S.Workspace; local LocalPlayer=S.LocalPlayer
+local Players=S.Players; local Connections=S.Connections
+
 -- ==================== AUTO PARRY ====================
 
 -- Style = { delay = default seconds, anims = { ["Name"] = animId } }
@@ -632,19 +627,10 @@ task.spawn(function()
 end)
 
 
--- ── Export parry state to bridge table ───────────────────────────────────
-S.ParryData        = ParryData
-S.ParryStyles      = ParryStyles
-S.DoParry          = DoParry
-S.DoDodge          = DoDodge
-S.GetRemote        = GetRemote
-S.UnknownLog       = UnknownLog
-S.RegisterAnim     = RegisterAnim
-S.Touch            = Touch
-S.ResetEntry       = ResetEntry
-S.IsModified       = IsModified
-S.Overrides        = Overrides
-S.CustomEntries    = CustomEntries
-S.QueueOverrideSave = QueueOverrideSave
-S.SaveOverrides    = SaveOverrides
-print("[DH] Parry loaded — " .. (function() local n=0; for _ in pairs(ParryData) do n=n+1 end; return n end)() .. " animations")
+S.ParryData=ParryData; S.ParryStyles=ParryStyles
+S.DoParry=DoParry; S.DoDodge=DoDodge; S.GetRemote=GetRemote
+S.UnknownLog=UnknownLog; S.RegisterAnim=RegisterAnim
+S.Touch=Touch; S.ResetEntry=ResetEntry; S.IsModified=IsModified
+S.Overrides=Overrides; S.CustomEntries=CustomEntries
+S.QueueOverrideSave=QueueOverrideSave; S.SaveOverrides=SaveOverrides
+print('[DH] Parry loaded')
