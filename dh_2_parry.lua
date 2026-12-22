@@ -1,0 +1,650 @@
+﻿-- dh_2_parry.lua  (auto-generated split)
+local S               = getgenv().__DH
+local Config          = S.Config
+local ConfigFolder    = S.ConfigFolder
+local HttpService     = S.HttpService
+local ReplicatedStorage = S.ReplicatedStorage
+local VirtualInputManager = S.VirtualInputManager
+local RunService      = S.RunService
+local Workspace       = S.Workspace
+local LocalPlayer     = S.LocalPlayer
+local Players         = S.Players
+local Connections     = S.Connections
+-- ==================== AUTO PARRY ====================
+
+-- Style = { delay = default seconds, anims = { ["Name"] = animId } }
+-- A single animation can override: ["Swing 1"] = { id = 123, delay = 0.25 }
+--   dist   = 5        -> parry when attacker gets within 5 studs (ignores delay)
+--   action = "dodge"  -> fires the dash remote instead of blocking
+-- These are the DEFAULTS. Edits made in the Parry Table are saved separately
+-- (MissionHunterESP/parry_overrides.json) and applied on top of these.
+local ParryStyles = {
+    ["Zohakuten"] = { delay = 0.3, anims = {
+        ["Swing 1"] = 94743470142079, ["Swing 2"] = 116348744452098, ["Swing 3"] = 103483862078181 } },
+    ["HairoForm"] = { delay = 0.3, anims = {
+        ["Swing 1"] = 134929736595308, ["Swing 2"] = 81779390960559, ["Swing 3"] = 134854562885949 } },
+    ["Obi"] = { delay = 0.3, anims = {
+        ["Swing 1"] = 103392604743092, ["Swing 2"] = 132226941300083, ["Swing 3"] = 101906411866165 } },
+    ["Hantengu"] = { delay = 0.3, anims = {
+        ["Swing 1"] = 129491950553351, ["Swing 2"] = 104266093870045, ["Swing 3"] = 73932785329033 } },
+    ["Akaza"] = { delay = 0.3, anims = {
+        ["Swing 1"] = 114963944500430, ["Swing 2"] = 140516316607535, ["Swing 3"] = 110422029540939 } },
+    ["WindFan"] = { delay = 0.3, anims = {
+        ["Swing 1"] = 110942134194602, ["Swing 2"] = 131714791842980, ["Swing 3"] = 73069323228951 } },
+    ["BloodScythe"] = { delay = 0.3, anims = {
+        ["Swing 1"] = 136002081462705, ["Swing 2"] = 118748761326059, ["Swing 3"] = 82751510798029 } },
+    ["Staff"] = { delay = 0.3, anims = {
+        ["Swing 1"] = 101090686670599, ["Swing 2"] = 80457823911514,
+        ["Swing 3"] = 95017028127543, ["Swing 4"] = 85095741237424 } },
+    ["Enmu"] = { delay = 0.3, anims = {
+        ["TentacleSwing 1"] = 87278558209945, ["TentacleSwing 2"] = 114747878732868,
+        ["TentacleSwing 3"] = 117323285054877, ["Swing 1"] = 104501855908218,
+        ["Swing 2"] = 108085668986090, ["Swing 3"] = 109389209093322 } },
+    ["String"] = { delay = 0.3, anims = {
+        ["Swing 1"] = 138743272746288, ["Swing 2"] = 96544456803887, ["Swing 3"] = 108722662056522 } },
+    ["Lightning"] = { delay = 0.3, anims = {
+        ["Swing 1"] = 130144241017237, ["Swing 2"] = 133137627707113, ["Swing 3"] = 78327356937686 } },
+    ["Sonic"] = { delay = 0.3, anims = {
+        ["Swing 1"] = 136415704944403, ["Swing 2"] = 114120072757764, ["Swing 3"] = 96987598064367 } },
+    ["Douma"] = { delay = 0.3, anims = {
+        ["Swing 1"] = 131018898540176, ["Swing 2"] = 87050600796543, ["Swing 3"] = 133467971807935 } },
+    ["Spike"] = { delay = 0.3, anims = {
+        ["Swing 1"] = 138456227461905, ["Swing 2"] = 107784518416060, ["Swing 3"] = 133158254031903 } },
+    ["Biwa"] = { delay = 0.3, anims = {
+        ["Swing 1"] = 90794013898855, ["Swing 2"] = 94955230561615, ["Swing 3"] = 78970968124809 } },
+    ["RockSpike"] = { delay = 0.3, anims = {
+        ["Swing 1"] = 90341621448829, ["Swing 2"] = 99724603421632, ["Swing 3"] = 98383348511613 } },
+    ["Fist"] = { delay = 0.3, anims = {
+        ["Swing 1"] = 136896697359366, ["Swing 2"] = 85951209744804, ["Swing 3"] = 71699905210172 } },
+    ["MuzanFF"] = { delay = 0.3, anims = {
+        ["Swing 1"] = 94965198201580, ["Swing 2"] = 116085977835739, ["Swing 3"] = 125459345265734 } },
+    ["Hiasobi Temari"] = { delay = 0.3, anims = {
+        ["Swing 1"] = 115303424547856, ["Swing 2"] = 125418011270929, ["Swing 3"] = 120259486116215,
+        ["Swing 4"] = 94317075057628, ["Swing 5"] = 130259369625634 } },
+    ["Speed Augmentation"] = { delay = 0.3, anims = {
+        ["Swing 1"] = 114088259546637, ["Swing 2"] = 106533517596001,
+        ["Swing 3"] = 128265585313187, ["Swing 4"] = 129454469366608 } },
+    ["Arrow"] = { delay = 0.3, anims = {
+        ["Swing 1"] = 117495825093770, ["Swing 2"] = 84167779514722,
+        ["Swing 3"] = 116193058630291, ["Swing 4"] = 105005281614769 } },
+    ["Demon Flames"] = { delay = 0.3, anims = {
+        ["Swing 1"] = 122957609064426, ["Swing 2"] = 70730933037601,
+        ["Swing 3"] = 129977521732344, ["Swing 4"] = 93509317884368 } },
+    ["Spider"] = { delay = 0.3, anims = {
+        ["Swing 1"] = 97906627974769, ["Swing 2"] = 123630253663381, ["Swing 3"] = 97338764506248 } },
+    ["Gyokko"] = { delay = 0.3, anims = {
+        ["Swing 1"] = 72073358962771, ["Swing 2"] = 81015250378796, ["Swing 3"] = 96218306799741 } },
+    ["Naginata"] = { delay = 0.3, anims = {
+        ["Swing 1"] = 83483440924341, ["Swing 2"] = 87449532757549, ["Swing 3"] = 72560267200339 } },
+    ["Katana"] = { delay = 0.3, anims = {
+        ["Swing 1"] = 96747725033769, ["Swing 2"] = 126497145789890, ["Swing 3"] = 82783009023595 } },
+    ["Stinger Katana"] = { delay = 0.3, anims = {
+        ["Swing 1"] = 122249028818150, ["Swing 2"] = 82107891348605 } },
+    ["Dual Katanas"] = { delay = 0.3, anims = {
+        ["Swing 1"] = 128960804765215, ["Swing 2"] = 79852390175718, ["Swing 3"] = 139523947244480 } },
+    ["Skills"] = { delay = 0.3, anims = {
+        ["Gyokko Leap of Faith"]     = { id = 129848424776188, delay = 0.4 },
+        ["LungStrike"]               = { id = 94328035844734,  delay = 0.25 },
+        ["IceSpikeSlam"]             = { id = 86095885131773,  delay = 0.3 },
+        ["8LayeredObi"]              = { id = 72563736191373,  delay = 0.4 },
+        ["Kick"]                     = { id = 121116125803094, delay = 0.2 },
+        ["AkazaRun"]                 = { id = 123311655775258, dist = 5 },
+        ["Smash"]                    = { id = 83663416771947,  delay = 0.2, action = "dodge" },
+        ["Throat Slice User"]        = { id = 80539941713416,  delay = 1.1 },
+        ["Scratch1"]                 = { id = 109276407900412, delay = 0.1 },
+        ["Scratch2"]                 = { id = 116296922464690, delay = 0.2 },
+        ["360° Slash"]               = { id = 96957897890995,  delay = 0.25 },
+        ["Right Ascending Slash"]    = { id = 122967157784719, delay = 0.2 },
+        ["Vertical Slash"]           = { id = 92450137405039,  delay = 0.2 },
+        ["Rising Vertical Slash"]    = { id = 100436114818064, delay = 0.2 },
+        ["Low Sweep"]                = { id = 73300071471229,  delay = 0.2 },
+        ["Blade Screen"]             = { id = 120798496842118, delay = 0.2 },
+        ["Charged Strike"]           = { id = 110463530377535, delay = 0.7 },
+        ["Razor Slash"]              = { id = 109862351425934, delay = 0.2 },
+        ["Surface Slash"]            = { id = 110459686571998, delay = 0.2 },
+        ["Thrust"]                   = { id = 110295561450800, delay = 0.4 },
+        ["Right Blade Sweep"]        = { id = 72522149225706,  delay = 0.1 },
+        ["Dashing Strike"]           = { id = 86538140927802,  delay = 0.4 },
+        ["Reverse Deflecting Slash"] = { id = 77377502968818,  delay = 0.1 },
+        ["Deflecting Slash"]         = { id = 118385876741193, delay = 0.1 },
+        ["Shifting Thrust"]          = { id = 72320572966654,  delay = 0.1 },
+        ["Left Ascending Slash"]     = { id = 83954113772334,  delay = 0.1 },
+        ["Horizontal Cut"]           = { id = 70850582197552,  delay = 0.1 },
+        ["Leap Cut"]                 = { id = 94974349145857,  delay = 0.25 },
+        ["Dashing Vertical Strike"]  = { id = 93668794419491,  delay = 0.1 },
+        ["Bisection"]                = { id = 81141273169812,  delay = 0.25 },
+        ["Left Blade Sweep"]         = { id = 92483985212649,  delay = 0.1 },
+        ["Dashing Draw"]             = { id = 137849748189124, delay = 0.1 },
+        ["Fancy Draw"]               = { id = 135126991448456, delay = 0.3 },
+        ["Wheelcut"]                 = { id = 96650971986904,  delay = 0.1 },
+        ["Skyscraper"]               = { id = 116634767170748, delay = 0.1 },
+        ["Whirling Rising Slash"]    = { id = 134511187868427, delay = 0.23 },
+        ["Cleave"]                   = { id = 89817371365365,  delay = 0.25 },
+    } },
+}
+
+-- flat lookup by animation id (each entry is editable at runtime)
+--   enabled  : respond to this animation at all
+--   action   : "parry" | "dodge"
+--   trigger  : "delay" (wait `delay` seconds) | "distance" (respond at `distance` studs)
+--   dist     : derived from trigger/distance (nil when trigger == "delay")
+--   def      : the defaults from ParryStyles, used by Reset
+local ParryData = {}
+
+local function SyncEntry(d)
+    d.dist = (d.trigger == "distance") and d.distance or nil
+end
+
+local function RegisterAnim(style, name, id, delay, dist, action)
+    id = tostring(id)
+    local d = {
+        id = id,
+        style = style,
+        name = name,
+        enabled = true,
+        action = (action == "dodge") and "dodge" or "parry",
+        delay = tonumber(delay) or 0.3,
+        trigger = dist and "distance" or "delay",
+        distance = tonumber(dist) or 5,
+    }
+    d.def = {
+        enabled = true, action = d.action, delay = d.delay,
+        trigger = d.trigger, distance = d.distance,
+    }
+    SyncEntry(d)
+    ParryData[id] = d
+    return d
+end
+
+for style, data in pairs(ParryStyles) do
+    for name, entry in pairs(data.anims) do
+        if type(entry) == "table" then
+            RegisterAnim(style, name, entry.id, entry.delay or data.delay, entry.dist, entry.action)
+        else
+            RegisterAnim(style, name, entry, data.delay)
+        end
+    end
+end
+
+-- ---------- saved edits (overrides + custom animations) ----------
+local OverrideFile = ConfigFolder .. "/parry_overrides.json"
+local Overrides = {}       -- [id] = { enabled, action, delay, trigger, distance }
+local CustomEntries = {}   -- [id] = { name, delay, action, dist }
+
+local function IsModified(d)
+    local f = d.def
+    return d.enabled ~= f.enabled
+        or d.action ~= f.action
+        or d.trigger ~= f.trigger
+        or math.abs(d.delay - f.delay) > 1e-4
+        or math.abs(d.distance - f.distance) > 1e-4
+end
+
+local function Snapshot(d)
+    return {
+        enabled = d.enabled, action = d.action, delay = d.delay,
+        trigger = d.trigger, distance = d.distance,
+    }
+end
+
+local function ApplyOverride(d, ov)
+    if type(ov.enabled) == "boolean" then d.enabled = ov.enabled end
+    if ov.action == "parry" or ov.action == "dodge" then d.action = ov.action end
+    if tonumber(ov.delay) then d.delay = tonumber(ov.delay) end
+    if ov.trigger == "delay" or ov.trigger == "distance" then d.trigger = ov.trigger end
+    if tonumber(ov.distance) then d.distance = tonumber(ov.distance) end
+    SyncEntry(d)
+end
+
+local function SaveOverrides()
+    pcall(function()
+        if makefolder and isfolder and not isfolder(ConfigFolder) then
+            makefolder(ConfigFolder)
+        end
+        writefile(OverrideFile, HttpService:JSONEncode({
+            overrides = Overrides,
+            custom = CustomEntries,
+        }))
+    end)
+end
+
+local ovQueued = false
+local function QueueOverrideSave()
+    if ovQueued then return end
+    ovQueued = true
+    task.delay(0.5, function()
+        ovQueued = false
+        SaveOverrides()
+    end)
+end
+
+-- call after changing an entry
+local function Touch(d)
+    SyncEntry(d)
+    Overrides[d.id] = IsModified(d) and Snapshot(d) or nil
+    QueueOverrideSave()
+end
+
+local function ResetEntry(d)
+    local f = d.def
+    d.enabled, d.action, d.delay = f.enabled, f.action, f.delay
+    d.trigger, d.distance = f.trigger, f.distance
+    SyncEntry(d)
+    Overrides[d.id] = nil
+end
+
+local function LoadOverrides()
+    local ok, data = pcall(function()
+        if isfile and isfile(OverrideFile) then
+            return HttpService:JSONDecode(readfile(OverrideFile))
+        end
+    end)
+    if not ok or type(data) ~= "table" then return end
+
+    for id, c in pairs(data.custom or {}) do
+        id = tostring(id)
+        if type(c) == "table" and not ParryData[id] then
+            local name = tostring(c.name or ("Custom " .. id))
+            local delay = tonumber(c.delay) or 0.3
+            local dist = tonumber(c.dist)
+            local action = (c.action == "dodge") and "dodge" or "parry"
+            RegisterAnim("Custom", name, id, delay, dist, action)
+            CustomEntries[id] = { name = name, delay = delay, action = action, dist = dist }
+        end
+    end
+
+    for id, ov in pairs(data.overrides or {}) do
+        id = tostring(id)
+        local d = ParryData[id]
+        if d and type(ov) == "table" then
+            ApplyOverride(d, ov)
+            if IsModified(d) then Overrides[id] = Snapshot(d) end
+        end
+    end
+end
+
+LoadOverrides()
+
+-- state
+local ApConns = {}
+local ApAnimators = setmetatable({}, { __mode = "k" }) -- [animator] = model
+local ApHooked = setmetatable({}, { __mode = "k" })
+local Handled = setmetatable({}, { __mode = "k" })     -- [track] = true
+local UnknownSeen, UnknownLog = {}, {}
+local LastParry = 0
+local LastDodge = 0
+local ApAlive = true
+
+-- args for the Block remote (check with the BlockSpy script if parries don't register)
+local PressArgs = { true }
+local ReleaseArgs = { false }
+local BlockRemote
+
+local function dbg(...)
+    if Config.ParryDebug then print("[AutoParry]", ...) end
+end
+
+-- helpers
+local function MyRoot()
+    local c = LocalPlayer.Character
+    return c and c:FindFirstChild("HumanoidRootPart")
+end
+
+local function ModelRoot(model)
+    return model:FindFirstChild("HumanoidRootPart") or model.PrimaryPart
+end
+
+local function Distance(model)
+    local a, b = MyRoot(), ModelRoot(model)
+    if a and b then return (a.Position - b.Position).Magnitude end
+end
+
+local function IsAlive(model)
+    local h = model:FindFirstChildOfClass("Humanoid")
+    return h ~= nil and h.Health > 0
+end
+
+local function IsFacingMe(model)
+    local a, b = MyRoot(), ModelRoot(model)
+    if not (a and b) then return false end
+    local toMe = Vector3.new(a.Position.X - b.Position.X, 0, a.Position.Z - b.Position.Z)
+    if toMe.Magnitude < 0.5 then return true end
+    local look = Vector3.new(b.CFrame.LookVector.X, 0, b.CFrame.LookVector.Z)
+    if look.Magnitude < 0.01 then return true end
+    return look.Unit:Dot(toMe.Unit) > 0
+end
+
+local function GetRemote(name, ...)
+    local node = ReplicatedStorage:FindFirstChild("EVENTS")
+    if not node then return nil end
+    for _, part in ipairs({ ... }) do
+        node = node and node:FindFirstChild(part)
+    end
+    return node and node:FindFirstChild(name)
+end
+
+-- EFFECT: block via key press
+local function PressKey()
+    local name = tostring(Config.ParryKey or "F")
+    local ok, key = pcall(function() return Enum.KeyCode[name] end)
+    if not ok or not key then
+        ok, key = pcall(function() return Enum.KeyCode[name:upper()] end)
+    end
+    if not ok or not key then
+        warn("[AutoParry] Invalid key: " .. name)
+        return
+    end
+
+    VirtualInputManager:SendKeyEvent(true, key, false, game)
+    task.delay(Config.ParryHold, function()
+        VirtualInputManager:SendKeyEvent(false, key, false, game)
+    end)
+end
+
+-- EFFECT: block via remote (falls back to key)
+local function DoParry()
+    if Config.ParryMethod == "Remote" then
+        if not (BlockRemote and BlockRemote.Parent) then
+            BlockRemote = GetRemote("Block")
+        end
+        if BlockRemote then
+            BlockRemote:FireServer(unpack(PressArgs))
+            task.delay(Config.ParryHold, function()
+                BlockRemote:FireServer(unpack(ReleaseArgs))
+            end)
+            return
+        end
+        warn("[AutoParry] Block remote not found, using key press")
+    end
+    PressKey()
+end
+
+-- EFFECT: dash/dodge remote
+local function DoDodge()
+    -- Press D (hold)
+    VirtualInputManager:SendKeyEvent(true, "D", false, game)
+
+    -- Press Q while D is held
+    VirtualInputManager:SendKeyEvent(true, "Q", false, game)
+    task.wait(0.05) -- brief hold so the game registers the combo
+    VirtualInputManager:SendKeyEvent(false, "Q", false, game)
+
+    -- Release D
+    VirtualInputManager:SendKeyEvent(false, "D", false, game)
+end
+
+-- picks parry or dodge and applies the cooldown
+local function Respond(data)
+    local now = os.clock()
+    if data.action == "dodge" then
+        if now - LastDodge < Config.ParryCooldown then return end
+        LastDodge = now
+        DoDodge()
+    else
+        if now - LastParry < Config.ParryCooldown then return end
+        LastParry = now
+        DoParry()
+    end
+end
+
+-- TRIGGER: wait for the delay, watch every frame for a feint
+local function HandleSwing(track, model, data)
+    if not track.IsPlaying then return end
+
+    local dist = Distance(model)
+    if not dist or dist > Config.ParryRange then return end
+    if Config.FacingCheck and not IsFacingMe(model) then return end
+
+    local speed = math.max(track.Speed, 0.05)
+    local untilParry = (data.delay - track.TimePosition) / speed
+    if untilParry < -0.15 then return end -- already past the window
+    untilParry = math.max(untilParry - Config.PingComp / 1000, 0)
+
+    local fireAt = os.clock() + untilParry
+    local feinted = false
+
+    -- check every frame so a feint is caught the moment it starts
+    while os.clock() < fireAt do
+        if not ApAlive or not Config.AutoParry or not Config.Enabled then return end
+        if not track.IsPlaying or track.WeightTarget <= 0 then
+            feinted = true
+            break
+        end
+        RunService.Heartbeat:Wait()
+    end
+
+    if feinted then
+        local d0 = Distance(model)
+        -- feint inside the radius -> cancel
+        if Config.FeintCancel and d0 and d0 <= Config.FeintRadius then
+            dbg("feint cancelled:", data.style, data.name, string.format("%.1f studs", d0))
+            return
+        end
+        -- feint from farther away -> still respond at the original time
+        local remaining = fireAt - os.clock()
+        if remaining > 0 then task.wait(remaining) end
+    end
+
+    if not ApAlive or not Config.AutoParry or not Config.Enabled then return end
+    if not model.Parent or not IsAlive(model) then return end
+
+    local d = Distance(model)
+    if not d or d > Config.ParryRange then return end
+
+    dbg("respond:", data.style, data.name, data.action, string.format("%.1f studs", d))
+    Respond(data)
+end
+
+-- distance trigger: respond the moment the attacker closes to data.dist studs
+local function HandleProximity(track, model, data)
+    while track.IsPlaying and ApAlive do
+        if not Config.AutoParry or not Config.Enabled then return end
+        if not model.Parent or not IsAlive(model) then return end
+
+        local d = Distance(model)
+        if d and d <= (data.dist or data.distance) and (not Config.FacingCheck or IsFacingMe(model)) then
+            dbg("proximity respond:", data.style, data.name, string.format("%.1f studs", d))
+            Respond(data)
+            return
+        end
+
+        RunService.Heartbeat:Wait()
+    end
+end
+
+-- DETECTION: look at a track and decide if it's one we care about
+local function consider(track, model)
+    if Handled[track] then return end
+    local anim = track.Animation
+    if not anim then return end
+    Handled[track] = true
+
+    if model == LocalPlayer.Character then return end
+    if Config.ParryPlayersOnly and not Players:GetPlayerFromCharacter(model) then return end
+
+    local id = tostring(anim.AnimationId):match("%d+$")
+    if not id then return end
+
+    local data = ParryData[id]
+    if data then
+        if data.enabled and Config.AutoParry and Config.Enabled then
+            -- read trigger at the moment the animation starts so edits apply live
+            task.spawn(data.trigger == "distance" and HandleProximity or HandleSwing, track, model, data)
+        end
+    elseif Config.ParryDebug and not UnknownSeen[id] then
+        local d = Distance(model)
+        if d and d <= Config.ParryRange + 10 and track.Length < 2.5 then
+            UnknownSeen[id] = true
+            local line = string.format("rbxassetid://%s | %s | %s | len=%.2f", id, track.Name, model.Name, track.Length)
+            table.insert(UnknownLog, line)
+            print("[AutoParry] unknown anim: " .. line)
+        end
+    end
+end
+
+local function hookAnimator(animator, model)
+    if ApHooked[animator] then return end
+    ApHooked[animator] = true
+    ApAnimators[animator] = model
+    table.insert(ApConns, animator.AnimationPlayed:Connect(function(track)
+        consider(track, model)
+    end))
+end
+
+local function hookModel(model)
+    for _, d in ipairs(model:GetDescendants()) do
+        if d:IsA("Animator") then hookAnimator(d, model) end
+    end
+    table.insert(ApConns, model.DescendantAdded:Connect(function(d)
+        if d:IsA("Animator") then hookAnimator(d, model) end
+    end))
+end
+
+local function hookChild(child)
+    if child:IsA("Model") then
+        hookModel(child)
+    else
+        local m = child:FindFirstChildWhichIsA("Model")
+        if m then hookModel(m) end
+    end
+end
+
+task.spawn(function()
+    local live = Workspace:WaitForChild("Live", 30)
+    if not live then return end
+    for _, c in ipairs(live:GetChildren()) do hookChild(c) end
+    table.insert(ApConns, live.ChildAdded:Connect(function(c)
+        task.wait(0.2)
+        hookChild(c)
+    end))
+end)
+
+-- polling fallback (catches tracks the event misses)
+table.insert(ApConns, RunService.Heartbeat:Connect(function()
+    if not Config.Enabled or not Config.AutoParry then return end
+    for animator, model in pairs(ApAnimators) do
+        if not animator.Parent or not model.Parent then
+            ApAnimators[animator] = nil
+        else
+            local d = Distance(model)
+            if d and d <= Config.ParryRange + 10 then
+                for _, track in ipairs(animator:GetPlayingAnimationTracks()) do
+                    consider(track, model)
+                end
+            end
+        end
+    end
+end))
+
+table.insert(Connections, {
+    Disconnect = function()
+        ApAlive = false
+        for _, c in ipairs(ApConns) do pcall(function() c:Disconnect() end) end
+    end,
+})
+
+-- ==================== EFFECT-BASED DETECTION (Puppet / Birdcage) ====================
+-- These moves have no detectable cast animation, so we watch workspace.Thrown instead.
+-- Each entry defines how to identify the effect part when it appears and what to do.
+--
+-- Birdcage: fires EARLY — the initial ring of 30+ bird-parts spawns ~0.5–1 s before
+--           the cage converges on the player, giving time to dodge.
+-- Puppet:   fires AT IMPACT — the spinning Start disc (MeshId 16745512890) only appears
+--           in workspace.Thrown when the hit lands, so the response is reactive.
+--
+-- detect(child) is called after one task.defer so descendants have time to populate.
+-- It must return true quickly; throw any error and it is silently skipped.
+
+local EffectTriggers = {
+    {
+        label  = "Birdcage",
+        action = "dodge",
+        delay  = 0,
+        -- The birdCage module clones a Part into workspace.Thrown, then immediately
+        -- fills it with 35 bird-Parts (CreateCircle call runs synchronously).
+        -- After one defer those children exist → count them.
+        detect = function(child)
+            return child:IsA("BasePart") and #child:GetChildren() >= 30
+        end,
+    },
+    {
+        label  = "Puppet",
+        action = "dodge",
+        delay  = 0,
+        -- The Puppet module's "Start" Part carries a SpecialMesh with this ID.
+        -- It spawns positioned at the target's HumanoidRootPart; we confirm
+        -- proximity in the watcher before trusting this match.
+        detect = function(child)
+            if not child:IsA("BasePart") then return false end
+            for _, d in ipairs(child:GetDescendants()) do
+                if (d:IsA("SpecialMesh") or d:IsA("FileMesh"))
+                    and tostring(d.MeshId):find("16745512890", 1, true) then
+                    return true
+                end
+            end
+            return false
+        end,
+    },
+}
+
+task.spawn(function()
+    local Thrown = Workspace:WaitForChild("Thrown", 30)
+    if not Thrown then
+        warn("[EffectParry] workspace.Thrown not found — Birdcage/Puppet detection disabled")
+        return
+    end
+
+    table.insert(ApConns, Thrown.ChildAdded:Connect(function(child)
+        if not Config.Enabled or not Config.EffectParry then return end
+
+        -- defer one frame so synchronous child-population (Birdcage's 35 parts) finishes
+        task.defer(function()
+            if not child.Parent or not ApAlive then return end
+
+            -- proximity gate: effect must be near our character
+            local root = MyRoot()
+            if not root then return end
+
+            local effectPos
+            if child:IsA("BasePart") then
+                effectPos = child.Position
+            else
+                local bp = child:FindFirstChildOfClass("BasePart")
+                effectPos = bp and bp.Position
+            end
+            if effectPos and (root.Position - effectPos).Magnitude > Config.EffectRange then
+                return
+            end
+
+            for _, et in ipairs(EffectTriggers) do
+                local ok, matched = pcall(et.detect, child)
+                if ok and matched then
+                    dbg("effect detected:", et.label, "→", et.action)
+                    if et.delay > 0 then task.wait(et.delay) end
+                    if Config.Enabled and Config.EffectParry and ApAlive then
+                        Respond({ action = et.action })
+                    end
+                    break
+                end
+            end
+        end)
+    end))
+end)
+
+
+-- ── Export parry state to bridge table ───────────────────────────────────
+S.ParryData        = ParryData
+S.ParryStyles      = ParryStyles
+S.DoParry          = DoParry
+S.DoDodge          = DoDodge
+S.GetRemote        = GetRemote
+S.UnknownLog       = UnknownLog
+S.RegisterAnim     = RegisterAnim
+S.Touch            = Touch
+S.ResetEntry       = ResetEntry
+S.IsModified       = IsModified
+S.Overrides        = Overrides
+S.CustomEntries    = CustomEntries
+S.QueueOverrideSave = QueueOverrideSave
+S.SaveOverrides    = SaveOverrides
+print("[DH] Parry loaded — " .. (function() local n=0; for _ in pairs(ParryData) do n=n+1 end; return n end)() .. " animations")
