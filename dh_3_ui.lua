@@ -1228,6 +1228,76 @@ BrowserGroup:AddButton({
     end,
 })
 
+-- ==================== CROW DISPATCH BOOST ====================
+-- Watches workspace.Thrown for CrowMission_ActiveCrow each frame.
+-- When found and CrowBoost is on, nudges the crow forward and re-sends
+-- the crowPosition event (same call the game uses) so the server follows.
+
+local CrowConn
+local CrowStatusLabel
+local _CrowEvent  -- lazily resolved
+
+local function GetCrowEvent()
+    if not (_CrowEvent and _CrowEvent.Parent) then
+        local events = game:GetService("ReplicatedStorage"):FindFirstChild("EVENTS")
+        _CrowEvent = events and events:FindFirstChild("CrowMissionEvent")
+    end
+    return _CrowEvent
+end
+
+local function StopCrowBoost()
+    if CrowConn then CrowConn:Disconnect(); CrowConn = nil end
+end
+
+local function StartCrowBoost()
+    StopCrowBoost()
+    CrowConn = RunService.RenderStepped:Connect(function(dt)
+        if not Config.Enabled or not Config.CrowBoost then
+            if CrowStatusLabel then CrowStatusLabel:SetText("Status: Disabled") end
+            return
+        end
+
+        local thrown = Workspace:FindFirstChild("Thrown")
+        local crow = thrown and thrown:FindFirstChild("CrowMission_ActiveCrow")
+
+        if not crow or not crow.PrimaryPart then
+            if CrowStatusLabel then CrowStatusLabel:SetText("Status: No crow active") end
+            return
+        end
+
+        if CrowStatusLabel then CrowStatusLabel:SetText("Status: Boosting!") end
+
+        local pp  = crow.PrimaryPart
+        local newCF = pp.CFrame + pp.CFrame.LookVector * (Config.CrowBoostSpeed * dt)
+        pp.CFrame = newCF
+
+        local ev = GetCrowEvent()
+        if ev then pcall(ev.FireServer, ev, "crowPosition", newCF.Position) end
+    end)
+end
+
+StartCrowBoost()
+table.insert(Connections, { Disconnect = StopCrowBoost })
+
+local CrowGroup = Tabs.Join:AddRightGroupbox("Crow Dispatch")
+
+CrowGroup:AddToggle("CrowBoost", {
+    Text = "Crow Speed Boost",
+    Default = Config.CrowBoost,
+    Tooltip = "Boosts crow speed during Crow Dispatch missions. Auto-detects the active crow.",
+    Callback = function(v) Config.CrowBoost = v QueueSave() end,
+})
+
+CrowGroup:AddSlider("CrowBoostSpeed", {
+    Text = "Extra Speed",
+    Default = Config.CrowBoostSpeed,
+    Min = 10, Max = 300, Rounding = 0, Suffix = " studs/s",
+    Tooltip = "Extra studs/second on top of the crow's normal speed. Lower if the crow snaps back.",
+    Callback = function(v) Config.CrowBoostSpeed = v QueueSave() end,
+})
+
+CrowStatusLabel = CrowGroup:AddLabel("Status: No crow active", true)
+
 -- ==================== CONFIG TAB ====================
 local ConfigGroup = Tabs.Config:AddLeftGroupbox("Config Management")
 local CurrentLabel = ConfigGroup:AddLabel("Current Config: " .. S.CurrentConfig)

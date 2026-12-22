@@ -91,6 +91,9 @@ local DefaultConfig = {
 
     WalkspeedMode = "Direct",   -- "Direct" (plain WalkSpeed) or "Velocity" (BodyVelocity bypass)
     WalkspeedThreshold = 1.5,   -- Direct→Velocity crossover in Auto; also the safe Direct cap
+
+    CrowBoost = false,
+    CrowBoostSpeed = 60,  -- extra studs/second added on top of normal crow movement
 }
 
 local function copyTable(t)
