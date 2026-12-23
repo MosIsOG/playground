@@ -10,6 +10,7 @@ local TweenService=S.TweenService; local UserInputService=S.UserInputService
 local ReplicatedStorage=S.ReplicatedStorage; local TeleportService=S.TeleportService
 local HttpService=S.HttpService; local LocalPlayer=S.LocalPlayer
 local StartWalkspeed=S.StartWalkspeed; local StopWalkspeed=S.StopWalkspeed; local fetchServers=S.fetchServers
+local ClearESP=S.ClearESP; local RemoveESP=S.RemoveESP
 local ParryData=S.ParryData; local ParryStyles=S.ParryStyles
 local DoParry=S.DoParry; local DoDodge=S.DoDodge; local GetRemote=S.GetRemote
 local UnknownLog=S.UnknownLog; local RegisterAnim=S.RegisterAnim
@@ -1364,10 +1365,12 @@ end
 
 -- ==================== CLEANUP ====================
 Library:OnUnload(function()
-    SaveOverrides()
+    -- 1. save state
+    pcall(SaveOverrides)
+    pcall(SaveConfigs)
 
-    -- disconnect every tracked connection (handles both RBXScriptConnection and
-    -- custom {Disconnect = function()} tables from dh_2_parry)
+    -- 2. disconnect every tracked connection
+    --    (handles RBXScriptConnection and custom {Disconnect=fn} tables from parry)
     for _, c in ipairs(Connections) do
         if type(c) == "table" then
             pcall(c.Disconnect, c)
@@ -1375,13 +1378,18 @@ Library:OnUnload(function()
             pcall(function() c:Disconnect() end)
         end
     end
-    table.clear(Connections)  -- prevent double-disconnect on re-runs
+    table.clear(Connections)
 
+    -- 3. destroy extra GUIs
     pcall(function() TableGui:Destroy() end)
-    StopWalkspeed(true)
-    ClearESP()
 
-    -- wipe the shared global so re-injection starts completely fresh
+    -- 4. restore walkspeed
+    pcall(StopWalkspeed, true)
+
+    -- 5. clear all ESP billboards
+    pcall(ClearESP)
+
+    -- 6. wipe shared global — re-injection starts completely fresh
     getgenv().__DH = nil
 end)
 
