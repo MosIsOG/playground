@@ -88,6 +88,13 @@ ParryGroup:AddToggle("EffectParry", {
     Callback = function(v) Config.EffectParry = v QueueSave() end,
 })
 
+ParryGroup:AddToggle("PostParryDodge", {
+    Text = "Post-Parry Dodge Fallback",
+    Default = Config.PostParryDodge,
+    Tooltip = "Dodge instead of parry during the 0.5s recovery window after a failed parry",
+    Callback = function(v) Config.PostParryDodge = v QueueSave() end,
+})
+
 ParryGroup:AddButton({
     Text = "Test Parry",
     Func = DoParry,
