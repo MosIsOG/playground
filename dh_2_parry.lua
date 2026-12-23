@@ -368,8 +368,12 @@ local function DoDodge()
     VirtualInputManager:SendKeyEvent(false, "D", false, game)
 end
 
+-- Verified via OpenDex: EffectRunner.Once({ Timeout = 0.5 }) in Parry Effect module.
+-- The game keeps parry state active for 0.5 s — use that as the recovery window.
+local PARRY_RECOVERY = 0.5
+
 -- picks parry or dodge and applies the cooldown.
--- If a parry was just attempted and another attack lands within the cooldown window
+-- If a parry was just attempted and another attack lands within the recovery window
 -- (failed-parry recovery), we dodge instead of doing nothing.
 local function Respond(data)
     local now = os.clock()
@@ -379,7 +383,7 @@ local function Respond(data)
         DoDodge()
     else
         local sinceLast = now - LastParry
-        if sinceLast < Config.ParryCooldown then
+        if sinceLast < PARRY_RECOVERY then
             -- Still in post-parry window: parry is unavailable, dodge as fallback
             if now - LastDodge < Config.ParryCooldown then return end
             LastDodge = now
