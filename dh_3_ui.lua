@@ -1394,12 +1394,6 @@ do
     local VIM       = VirtualInputManager
     local mouseHeld = false
 
-    local function setHeld(hold)
-        if mouseHeld == hold then return end
-        mouseHeld = hold
-        VIM:SendMouseButtonEvent(1, 1, 0, hold, game, 0)
-    end
-
     local function getBarHolder()
         local gui = LocalPlayer.PlayerGui
         local f = gui:FindFirstChild("HUD_Stay_IgnoreInset")
@@ -1413,20 +1407,26 @@ do
 
     local afConn = RunService.Heartbeat:Connect(function()
         if not Config.Enabled or not Config.PayloadFarm then
-            setHeld(false)
+            if mouseHeld then VIM:SendMouseButtonEvent(1, 1, 0, false, game, 0); mouseHeld = false end
             return
         end
 
         local holder = getBarHolder()
-        if not holder then setHeld(false); return end
+        if not holder then
+            if mouseHeld then VIM:SendMouseButtonEvent(1, 1, 0, false, game, 0); mouseHeld = false end
+            return
+        end
 
         local bar    = holder:FindFirstChild("Bar")
         local marker = holder:FindFirstChild("Marker")
-        if not bar or not marker then setHeld(false); return end
+        if not bar or not marker then
+            if mouseHeld then VIM:SendMouseButtonEvent(1, 1, 0, false, game, 0); mouseHeld = false end
+            return
+        end
 
-        local barSize   = bar.Size.X.Scale
+        local barSize = bar.Size.X.Scale
         if barSize <= 0 then
-            setHeld(false)
+            if mouseHeld then VIM:SendMouseButtonEvent(1, 1, 0, false, game, 0); mouseHeld = false end
             return
         end
 
@@ -1435,11 +1435,20 @@ do
         local barLeft   = barPos - barSize / 2
         local barRight  = barPos + barSize / 2
 
+        local shouldHold
         if markerPos > barRight then
-            setHeld(true)   -- marker above bar's right edge → hold (rise)
+            shouldHold = true
         elseif markerPos < barLeft then
-            setHeld(false)  -- marker below bar's left edge → release (drop)
-        -- marker inside bar bounds → keep current hold state unchanged
+            shouldHold = false
+        else
+            shouldHold = mouseHeld  -- inside bar: keep current state
+        end
+
+        if shouldHold then
+            VIM:SendMouseButtonEvent(1, 1, 0, true, game, 0)  -- resend every frame to prevent auto-release
+            mouseHeld = true
+        else
+            if mouseHeld then VIM:SendMouseButtonEvent(1, 1, 0, false, game, 0); mouseHeld = false end
         end
     end)
 
