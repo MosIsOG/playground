@@ -91,6 +91,8 @@ local DefaultConfig = {
 
     WalkspeedMode = "Direct",   -- "Direct" (plain WalkSpeed) or "Velocity" (BodyVelocity bypass)
     WalkspeedThreshold = 1.5,   -- Direct→Velocity crossover in Auto; also the safe Direct cap
+
+    PayloadFarm = false,        -- auto-hold LMB to keep bar on marker in Payload Cart minigame
 }
 
 local function copyTable(t)
@@ -309,6 +311,7 @@ local Tabs = {
     Parry = Window:AddTab("Auto Parry"),
     ParryList = Window:AddTab("Parry Table"),
     Join = Window:AddTab("Advanced Join"),
+    Autofarm = Window:AddTab("Autofarm"),
     Config = Window:AddTab("Config"),
     Theme = Window:AddTab("Theme"),
 }
