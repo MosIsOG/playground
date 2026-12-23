@@ -161,6 +161,10 @@ for style, data in pairs(ParryStyles) do
     end
 end
 
+-- Effect-based entries (workspace.Thrown watchers) — editable in the ParryTable UI
+-- like any animation entry. Registered here so LoadOverrides() can apply saved tweaks.
+RegisterAnim("Effect", "Puppet", "effect:Puppet", 0, 7, "parry")
+
 -- ---------- saved edits (overrides + custom animations) ----------
 local OverrideFile = ConfigFolder .. "/parry_overrides.json"
 local Overrides = {}       -- [id] = { enabled, action, delay, trigger, distance }
@@ -553,50 +557,18 @@ table.insert(Connections, {
     end,
 })
 
--- ==================== EFFECT-BASED DETECTION (Puppet / Birdcage) ====================
--- These moves have no detectable cast animation, so we watch workspace.Thrown instead.
--- Each entry defines how to identify the effect part when it appears and what to do.
---
--- Birdcage: fires EARLY — the initial ring of 30+ bird-parts spawns ~0.5–1 s before
---           the cage converges on the player, giving time to dodge.
--- Puppet:   fires AT IMPACT — the spinning Start disc (MeshId 16745512890) only appears
---           in workspace.Thrown when the hit lands, so the response is reactive.
---
--- detect(child) is called after one task.defer so descendants have time to populate.
--- It must return true quickly; throw any error and it is silently skipped.
+-- ==================== EFFECT-BASED DETECTION (workspace.Thrown watchers) ====================
+-- These moves have no detectable cast animation. Each entry maps to a ParryData entry
+-- (registered above) so delay/action/distance are all editable in the Parry Table UI.
 
 local EffectTriggers = {
     {
-        label  = "Birdcage",
-        action = "dodge",
-        delay  = 0,
-        -- Clone is parented to workspace.Thrown at SpawnCF (near the player) with
-        -- 35 BasePart children from CreateCircle2. Its sibling Part (30 studs above)
-        -- only has Attachment children, so counting BaseParts filters it out reliably.
-        -- Both objects are added synchronously before task.defer runs, so the 35
-        -- BasePart children are guaranteed to exist by the time detect is called.
+        id     = "effect:Puppet",
+        -- Puppet clones Start2/Shoot/Start/shootBeams from RS into workspace.Thrown.
         detect = function(child)
             if not child:IsA("BasePart") then return false end
-            local n = 0
-            for _, c in ipairs(child:GetChildren()) do
-                if c:IsA("BasePart") then n += 1 end
-            end
-            return n >= 30
-        end,
-    },
-    {
-        label   = "Puppet",
-        action  = "parry",
-        delay   = 0,
-        maxDist = 7,
-        -- Match by name: the Puppet module clones Start2/Shoot/Start/shootBeams
-        -- from RS.Assets.Misc.LocalEffectModules.Puppet into workspace.Thrown.
-        detect  = function(child)
-            if not child:IsA("BasePart") then return false end
-            return child.Name == "Start2"
-                or child.Name == "Shoot"
-                or child.Name == "Start"
-                or child.Name == "shootBeams"
+            return child.Name == "Start2" or child.Name == "Shoot"
+                or child.Name == "Start"  or child.Name == "shootBeams"
         end,
     },
 }
@@ -604,7 +576,7 @@ local EffectTriggers = {
 task.spawn(function()
     local Thrown = Workspace:WaitForChild("Thrown", 30)
     if not Thrown then
-        warn("[EffectParry] workspace.Thrown not found — Birdcage/Puppet detection disabled")
+        warn("[EffectParry] workspace.Thrown not found — effect detection disabled")
         return
     end
 
@@ -645,17 +617,18 @@ task.spawn(function()
                 effectPos = bp and bp.Position
             end
             for _, et in ipairs(EffectTriggers) do
-                -- per-entry distance gate: Puppet uses maxDist=7, others use Config.EffectRange
-                local threshold = et.maxDist or Config.EffectRange
+                local d = ParryData[et.id]
+                if not d or not d.enabled then continue end
+                local threshold = d.dist or Config.EffectRange
                 if effectPos and (root.Position - effectPos).Magnitude > threshold then
                     continue
                 end
                 local ok, matched = pcall(et.detect, child)
                 if ok and matched then
-                    dbg("effect detected:", et.label, "→", et.action)
-                    if et.delay > 0 then task.wait(et.delay) end
+                    dbg("effect detected:", d.name, "→", d.action)
+                    if d.delay > 0 then task.wait(d.delay) end
                     if Config.Enabled and Config.EffectParry and ApAlive then
-                        Respond({ action = et.action })
+                        Respond({ action = d.action })
                     end
                     break
                 end
