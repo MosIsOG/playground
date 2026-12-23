@@ -10,6 +10,7 @@ local TweenService=S.TweenService; local UserInputService=S.UserInputService
 local ReplicatedStorage=S.ReplicatedStorage; local TeleportService=S.TeleportService
 local HttpService=S.HttpService; local LocalPlayer=S.LocalPlayer
 local StartWalkspeed=S.StartWalkspeed; local StopWalkspeed=S.StopWalkspeed; local fetchServers=S.fetchServers
+local VirtualInputManager=S.VirtualInputManager
 local ClearESP=S.ClearESP; local RemoveESP=S.RemoveESP
 local ParryData=S.ParryData; local ParryStyles=S.ParryStyles
 local DoParry=S.DoParry; local DoDodge=S.DoDodge; local GetRemote=S.GetRemote
