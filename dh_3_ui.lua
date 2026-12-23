@@ -1397,98 +1397,51 @@ do
     local function setHeld(hold)
         if mouseHeld == hold then return end
         mouseHeld = hold
-        -- Position (1,1) is top-left corner — avoids any GUI that would absorb the event
         VIM:SendMouseButtonEvent(1, 1, 0, hold, game, 0)
     end
 
-    local farmConn = nil  -- Heartbeat while minigame is active
-
-    local function stopFarm()
-        if farmConn then
-            farmConn:Disconnect()
-            farmConn = nil
-        end
-        setHeld(false)
-    end
-
-    local function startFarm(frame)
-        if farmConn then return end  -- already running
-
-        local mainBarHolder = frame:FindFirstChild("Main")
-        mainBarHolder = mainBarHolder and mainBarHolder:FindFirstChild("MainBarHolder")
-        if not mainBarHolder then
-            warn("[Autofarm] MainBarHolder not found")
-            return
-        end
-
-        local bar    = mainBarHolder:FindFirstChild("Bar")
-        local marker = mainBarHolder:FindFirstChild("Marker")
-        if not bar or not marker then
-            warn("[Autofarm] Bar or Marker not found")
-            return
-        end
-
-        print("[Autofarm] minigame started — farming")
-
-        farmConn = RunService.Heartbeat:Connect(function()
-            if not Config.Enabled or not Config.PayloadFarm then
-                stopFarm()
-                return
-            end
-
-            local barPos    = bar.Position.X.Scale
-            local markerPos = marker.Position.X.Scale
-
-            if barPos < markerPos then
-                setHeld(true)
-            elseif barPos > markerPos then
-                setHeld(false)
-            end
-        end)
-
-        table.insert(Connections, farmConn)
-    end
-
-    -- Watch the KeepBarOverLine frame for Visible changes (event-driven, works for all minigames)
-    local function hookFrame(frame)
-        frame:GetPropertyChangedSignal("Visible"):Connect(function()
-            if Config.Enabled and Config.PayloadFarm and frame.Visible then
-                startFarm(frame)
-            else
-                stopFarm()
-            end
-        end)
-        -- catch if already visible when script loads
-        if Config.Enabled and Config.PayloadFarm and frame.Visible then
-            startFarm(frame)
-        end
-    end
-
-    local function findAndHook()
+    local function getBarHolder()
         local gui = LocalPlayer.PlayerGui
         local f = gui:FindFirstChild("HUD_Stay_IgnoreInset")
         f = f and f:FindFirstChild("Interactions")
         f = f and f:FindFirstChild("Minigames")
         f = f and f:FindFirstChild("KeepBarOverLine")
-        if f then
-            hookFrame(f)
-        else
-            -- not loaded yet — wait for it
-            local minigames = gui:FindFirstChild("HUD_Stay_IgnoreInset")
-            minigames = minigames and minigames:FindFirstChild("Interactions")
-            minigames = minigames and minigames:FindFirstChild("Minigames")
-            if minigames then
-                table.insert(Connections, minigames.ChildAdded:Connect(function(child)
-                    if child.Name == "KeepBarOverLine" then
-                        hookFrame(child)
-                    end
-                end))
-            end
-        end
+        f = f and f:FindFirstChild("Main")
+        f = f and f:FindFirstChild("MainBarHolder")
+        return f
     end
 
-    -- Run after PlayerGui is ready
-    task.spawn(findAndHook)
+    local afConn = RunService.Heartbeat:Connect(function()
+        if not Config.Enabled or not Config.PayloadFarm then
+            setHeld(false)
+            return
+        end
+
+        local holder = getBarHolder()
+        if not holder then setHeld(false); return end
+
+        local bar    = holder:FindFirstChild("Bar")
+        local marker = holder:FindFirstChild("Marker")
+        if not bar or not marker then setHeld(false); return end
+
+        -- Bar has Size.X.Scale = 0 when minigame is inactive (reset state)
+        -- and a real size (e.g. 0.2) when active
+        if bar.Size.X.Scale <= 0 then
+            setHeld(false)
+            return
+        end
+
+        local barPos    = bar.Position.X.Scale     -- center of green bar (0–1)
+        local markerPos = marker.Position.X.Scale  -- center of white line (0–1)
+
+        if barPos < markerPos then
+            setHeld(true)
+        elseif barPos > markerPos then
+            setHeld(false)
+        end
+    end)
+
+    table.insert(Connections, afConn)
 end
 
 -- ==================== CLEANUP ====================
