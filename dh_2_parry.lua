@@ -563,21 +563,18 @@ local EffectTriggers = {
         end,
     },
     {
-        label  = "Puppet",
-        action = "dodge",
-        delay  = 0,
-        -- The Puppet module's "Start" Part carries a SpecialMesh with this ID.
-        -- It spawns positioned at the target's HumanoidRootPart; we confirm
-        -- proximity in the watcher before trusting this match.
-        detect = function(child)
+        label   = "Puppet",
+        action  = "parry",
+        delay   = 0,
+        maxDist = 7,
+        -- Match by name: the Puppet module clones Start2/Shoot/Start/shootBeams
+        -- from RS.Assets.Misc.LocalEffectModules.Puppet into workspace.Thrown.
+        detect  = function(child)
             if not child:IsA("BasePart") then return false end
-            for _, d in ipairs(child:GetDescendants()) do
-                if (d:IsA("SpecialMesh") or d:IsA("FileMesh"))
-                    and tostring(d.MeshId):find("16745512890", 1, true) then
-                    return true
-                end
-            end
-            return false
+            return child.Name == "Start2"
+                or child.Name == "Shoot"
+                or child.Name == "Start"
+                or child.Name == "shootBeams"
         end,
     },
 }
@@ -607,11 +604,12 @@ task.spawn(function()
                 local bp = child:FindFirstChildOfClass("BasePart")
                 effectPos = bp and bp.Position
             end
-            if effectPos and (root.Position - effectPos).Magnitude > Config.EffectRange then
-                return
-            end
-
             for _, et in ipairs(EffectTriggers) do
+                -- per-entry distance gate: Puppet uses maxDist=7, others use Config.EffectRange
+                local threshold = et.maxDist or Config.EffectRange
+                if effectPos and (root.Position - effectPos).Magnitude > threshold then
+                    continue
+                end
                 local ok, matched = pcall(et.detect, child)
                 if ok and matched then
                     dbg("effect detected:", et.label, "→", et.action)
