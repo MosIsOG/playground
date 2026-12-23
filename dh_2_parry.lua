@@ -163,7 +163,8 @@ end
 
 -- Effect-based entries (workspace.Thrown watchers) — editable in the ParryTable UI
 -- like any animation entry. Registered here so LoadOverrides() can apply saved tweaks.
-RegisterAnim("Effect", "Puppet", "effect:Puppet", 0, 7, "parry")
+RegisterAnim("Effect", "Puppet",     "effect:Puppet",    0, 7, "parry")
+RegisterAnim("Effect", "Temari Ball", "effect:TemariBall", 0, 7, "parry")
 
 -- ---------- saved edits (overrides + custom animations) ----------
 local OverrideFile = ConfigFolder .. "/parry_overrides.json"
@@ -637,6 +638,64 @@ task.spawn(function()
     end))
 end)
 
+
+-- ==================== TEMARI BALL DETECTION ====================
+-- workspace.TemariBallArena_Live.EventBall_Live.Ball (MeshPart) moves around the arena.
+-- BladeBallTargetUserId attribute tells us who it's targeting.
+-- Only parry when it's coming FOR US and within the configured distance.
+task.spawn(function()
+    local function watchBall(arena)
+        local ball = arena:WaitForChild("EventBall_Live", 30)
+        if not ball then return end
+        local ballPart = ball.PrimaryPart
+        if not ballPart then return end
+
+        local d = ParryData["effect:TemariBall"]
+        local lastFired = 0
+
+        local conn
+        conn = RunService.Heartbeat:Connect(function()
+            if not Config.Enabled or not Config.EffectParry or not ApAlive then return end
+            if not d or not d.enabled then return end
+            if not ball.Parent then conn:Disconnect(); return end
+
+            -- only react when the ball is targeting us
+            if ball:GetAttribute("BladeBallTargetUserId") ~= LocalPlayer.UserId then return end
+
+            local root = MyRoot()
+            if not root then return end
+
+            local threshold = d.dist or 7
+            if (root.Position - ballPart.Position).Magnitude > threshold then return end
+
+            local now = os.clock()
+            if now - lastFired < Config.ParryCooldown then return end
+            lastFired = now
+
+            dbg("Temari Ball in range → " .. d.action)
+            if d.delay > 0 then task.wait(d.delay) end
+            if Config.Enabled and Config.EffectParry and ApAlive then
+                Respond({ action = d.action })
+            end
+        end)
+
+        table.insert(ApConns, conn)
+    end
+
+    local function onChild(child)
+        if child.Name == "TemariBallArena_Live" then
+            watchBall(child)
+        end
+    end
+
+    -- catch arena if it already exists
+    local existing = Workspace:FindFirstChild("TemariBallArena_Live")
+    if existing then
+        task.spawn(watchBall, existing)
+    end
+
+    table.insert(ApConns, Workspace.ChildAdded:Connect(onChild))
+end)
 
 S.ParryData=ParryData; S.ParryStyles=ParryStyles
 S.DoParry=DoParry; S.DoDodge=DoDodge; S.GetRemote=GetRemote
