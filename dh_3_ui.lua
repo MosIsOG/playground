@@ -1424,20 +1424,22 @@ do
         local marker = holder:FindFirstChild("Marker")
         if not bar or not marker then setHeld(false); return end
 
-        -- Bar has Size.X.Scale = 0 when minigame is inactive (reset state)
-        -- and a real size (e.g. 0.2) when active
-        if bar.Size.X.Scale <= 0 then
+        local barSize   = bar.Size.X.Scale
+        if barSize <= 0 then
             setHeld(false)
             return
         end
 
-        local barPos    = bar.Position.X.Scale     -- center of green bar (0–1)
-        local markerPos = marker.Position.X.Scale  -- center of white line (0–1)
+        local barPos    = bar.Position.X.Scale
+        local markerPos = marker.Position.X.Scale
+        local barLeft   = barPos - barSize / 2
+        local barRight  = barPos + barSize / 2
 
-        if barPos < markerPos then
-            setHeld(true)
-        elseif barPos > markerPos then
-            setHeld(false)
+        if markerPos > barRight then
+            setHeld(true)   -- marker above bar's right edge → hold (rise)
+        elseif markerPos < barLeft then
+            setHeld(false)  -- marker below bar's left edge → release (drop)
+        -- marker inside bar bounds → keep current hold state unchanged
         end
     end)
 
