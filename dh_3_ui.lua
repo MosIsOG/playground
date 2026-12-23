@@ -1374,69 +1374,121 @@ if SaveManager.LoadAutoloadConfig then
 end
 
 -- ==================== AUTOFARM TAB ====================
-local AFGroup = Tabs.Autofarm:AddLeftGroupbox("Payload Cart")
+local AFGroup = Tabs.Autofarm:AddLeftGroupbox("KeepBarOverLine (Universal)")
 
 AFGroup:AddToggle("PayloadFarm", {
     Text    = "Auto Minigame (Keep Bar on Line)",
     Default = Config.PayloadFarm,
-    Tooltip = "Automatically holds LMB to keep the green bar over the white marker in the Payload Cart minigame",
-    Callback = function(v) Config.PayloadFarm = v QueueSave() end,
+    Tooltip = "Watches KeepBarOverLine UI; holds/releases LMB via VIM to keep the bar over the white marker",
+    Callback = function(v)
+        Config.PayloadFarm = v
+        QueueSave()
+        if not v then
+            -- release LMB immediately when toggled off
+            VirtualInputManager:SendMouseButtonEvent(1, 1, 0, false, game, 0)
+        end
+    end,
 })
 
--- Heartbeat: read bar/marker positions from UI frames and simulate LMB hold
 do
-    local VIM           = VirtualInputManager
-    local mouseHeld     = false
+    local VIM       = VirtualInputManager
+    local mouseHeld = false
 
     local function setHeld(hold)
         if mouseHeld == hold then return end
         mouseHeld = hold
-        local vp = workspace.CurrentCamera.ViewportSize
-        VIM:SendMouseButtonEvent(vp.X / 2, vp.Y / 2, 0, hold, game, 0)
+        -- Position (1,1) is top-left corner — avoids any GUI that would absorb the event
+        VIM:SendMouseButtonEvent(1, 1, 0, hold, game, 0)
     end
 
-    local function getMinigameFrame()
+    local farmConn = nil  -- Heartbeat while minigame is active
+
+    local function stopFarm()
+        if farmConn then
+            farmConn:Disconnect()
+            farmConn = nil
+        end
+        setHeld(false)
+    end
+
+    local function startFarm(frame)
+        if farmConn then return end  -- already running
+
+        local mainBarHolder = frame:FindFirstChild("Main")
+        mainBarHolder = mainBarHolder and mainBarHolder:FindFirstChild("MainBarHolder")
+        if not mainBarHolder then
+            warn("[Autofarm] MainBarHolder not found")
+            return
+        end
+
+        local bar    = mainBarHolder:FindFirstChild("Bar")
+        local marker = mainBarHolder:FindFirstChild("Marker")
+        if not bar or not marker then
+            warn("[Autofarm] Bar or Marker not found")
+            return
+        end
+
+        print("[Autofarm] minigame started — farming")
+
+        farmConn = RunService.Heartbeat:Connect(function()
+            if not Config.Enabled or not Config.PayloadFarm then
+                stopFarm()
+                return
+            end
+
+            local barPos    = bar.Position.X.Scale
+            local markerPos = marker.Position.X.Scale
+
+            if barPos < markerPos then
+                setHeld(true)
+            elseif barPos > markerPos then
+                setHeld(false)
+            end
+        end)
+
+        table.insert(Connections, farmConn)
+    end
+
+    -- Watch the KeepBarOverLine frame for Visible changes (event-driven, works for all minigames)
+    local function hookFrame(frame)
+        frame:GetPropertyChangedSignal("Visible"):Connect(function()
+            if Config.Enabled and Config.PayloadFarm and frame.Visible then
+                startFarm(frame)
+            else
+                stopFarm()
+            end
+        end)
+        -- catch if already visible when script loads
+        if Config.Enabled and Config.PayloadFarm and frame.Visible then
+            startFarm(frame)
+        end
+    end
+
+    local function findAndHook()
         local gui = LocalPlayer.PlayerGui
         local f = gui:FindFirstChild("HUD_Stay_IgnoreInset")
         f = f and f:FindFirstChild("Interactions")
         f = f and f:FindFirstChild("Minigames")
         f = f and f:FindFirstChild("KeepBarOverLine")
-        return f
+        if f then
+            hookFrame(f)
+        else
+            -- not loaded yet — wait for it
+            local minigames = gui:FindFirstChild("HUD_Stay_IgnoreInset")
+            minigames = minigames and minigames:FindFirstChild("Interactions")
+            minigames = minigames and minigames:FindFirstChild("Minigames")
+            if minigames then
+                table.insert(Connections, minigames.ChildAdded:Connect(function(child)
+                    if child.Name == "KeepBarOverLine" then
+                        hookFrame(child)
+                    end
+                end))
+            end
+        end
     end
 
-    local afConn = RunService.Heartbeat:Connect(function()
-        if not Config.Enabled or not Config.PayloadFarm then
-            setHeld(false)
-            return
-        end
-
-        local frame = getMinigameFrame()
-        if not frame or not frame.Visible then
-            setHeld(false)
-            return
-        end
-
-        local mainBarHolder = frame:FindFirstChild("Main")
-        mainBarHolder = mainBarHolder and mainBarHolder:FindFirstChild("MainBarHolder")
-        if not mainBarHolder then return end
-
-        -- Bar and Marker are direct children of MainBarHolder (AnchorPoint = 0.5,0.5)
-        local bar    = mainBarHolder:FindFirstChild("Bar")
-        local marker = mainBarHolder:FindFirstChild("Marker")
-        if not bar or not marker then return end
-
-        local barPos    = bar.Position.X.Scale     -- center of green bar (0–1)
-        local markerPos = marker.Position.X.Scale  -- center of white line (0–1)
-
-        -- Hold LMB to rise toward marker; release to drop toward marker
-        if barPos < markerPos then
-            setHeld(true)
-        elseif barPos > markerPos then
-            setHeld(false)
-        end
-    end)
-
-    table.insert(Connections, afConn)
+    -- Run after PlayerGui is ready
+    task.spawn(findAndHook)
 end
 
 -- ==================== CLEANUP ====================
