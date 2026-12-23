@@ -608,6 +608,24 @@ task.spawn(function()
     end
 
     table.insert(ApConns, Thrown.ChildAdded:Connect(function(child)
+        -- Parry success detection: the Parry Effect module clones a BasePart into
+        -- workspace.Thrown with WeldConstraint.Part0 == our HumanoidRootPart.
+        -- When we see that, the server confirmed our parry landed → reset LastParry
+        -- so the next parry is available instantly (no cooldown on successful parries).
+        if Config.Enabled and Config.AutoParry then
+            task.defer(function()
+                if not child.Parent then return end
+                if not child:IsA("BasePart") then return end
+                local wc = child:FindFirstChildOfClass("WeldConstraint")
+                local root = MyRoot()
+                if wc and root and wc.Part0 == root then
+                    LastParry = 0
+                    dbg("parry success confirmed — cooldown reset, re-parry instant")
+                    return -- not an incoming attack, skip EffectTriggers
+                end
+            end)
+        end
+
         if not Config.Enabled or not Config.EffectParry then return end
 
         -- defer one frame so synchronous child-population (Birdcage's 35 parts) finishes
