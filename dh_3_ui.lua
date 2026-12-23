@@ -1384,10 +1384,6 @@ AFGroup:AddToggle("PayloadFarm", {
     Callback = function(v)
         Config.PayloadFarm = v
         QueueSave()
-        if not v then
-            -- release LMB immediately when toggled off
-            VirtualInputManager:SendMouseButtonEvent(1, 1, 0, false, game, 0)
-        end
     end,
 })
 
