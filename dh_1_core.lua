@@ -87,6 +87,7 @@ local DefaultConfig = {
 
     EffectParry = true,
     EffectRange = 35,  -- max studs from player for an effect to be considered targeting us
+    PostParryDodge = false,  -- dodge incoming attacks during the 0.5s failed-parry recovery window
 
     WalkspeedMode = "Direct",   -- "Direct" (plain WalkSpeed) or "Velocity" (BodyVelocity bypass)
     WalkspeedThreshold = 1.5,   -- Direct→Velocity crossover in Auto; also the safe Direct cap
