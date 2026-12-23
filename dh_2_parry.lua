@@ -368,7 +368,9 @@ local function DoDodge()
     VirtualInputManager:SendKeyEvent(false, "D", false, game)
 end
 
--- picks parry or dodge and applies the cooldown
+-- picks parry or dodge and applies the cooldown.
+-- If a parry was just attempted and another attack lands within the cooldown window
+-- (failed-parry recovery), we dodge instead of doing nothing.
 local function Respond(data)
     local now = os.clock()
     if data.action == "dodge" then
@@ -376,7 +378,15 @@ local function Respond(data)
         LastDodge = now
         DoDodge()
     else
-        if now - LastParry < Config.ParryCooldown then return end
+        local sinceLast = now - LastParry
+        if sinceLast < Config.ParryCooldown then
+            -- Still in post-parry window: parry is unavailable, dodge as fallback
+            if now - LastDodge < Config.ParryCooldown then return end
+            LastDodge = now
+            dbg("post-parry dodge fallback (", string.format("%.2f", sinceLast), "s since last parry)")
+            DoDodge()
+            return
+        end
         LastParry = now
         DoParry()
     end
