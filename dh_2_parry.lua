@@ -555,11 +555,18 @@ local EffectTriggers = {
         label  = "Birdcage",
         action = "dodge",
         delay  = 0,
-        -- The birdCage module clones a Part into workspace.Thrown, then immediately
-        -- fills it with 35 bird-Parts (CreateCircle call runs synchronously).
-        -- After one defer those children exist → count them.
+        -- Clone is parented to workspace.Thrown at SpawnCF (near the player) with
+        -- 35 BasePart children from CreateCircle2. Its sibling Part (30 studs above)
+        -- only has Attachment children, so counting BaseParts filters it out reliably.
+        -- Both objects are added synchronously before task.defer runs, so the 35
+        -- BasePart children are guaranteed to exist by the time detect is called.
         detect = function(child)
-            return child:IsA("BasePart") and #child:GetChildren() >= 30
+            if not child:IsA("BasePart") then return false end
+            local n = 0
+            for _, c in ipairs(child:GetChildren()) do
+                if c:IsA("BasePart") then n += 1 end
+            end
+            return n >= 30
         end,
     },
     {
