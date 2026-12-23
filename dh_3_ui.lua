@@ -1365,13 +1365,24 @@ end
 -- ==================== CLEANUP ====================
 Library:OnUnload(function()
     SaveOverrides()
+
+    -- disconnect every tracked connection (handles both RBXScriptConnection and
+    -- custom {Disconnect = function()} tables from dh_2_parry)
     for _, c in ipairs(Connections) do
-        pcall(function() c:Disconnect() end)
+        if type(c) == "table" then
+            pcall(c.Disconnect, c)
+        else
+            pcall(function() c:Disconnect() end)
+        end
     end
+    table.clear(Connections)  -- prevent double-disconnect on re-runs
+
     pcall(function() TableGui:Destroy() end)
     StopWalkspeed(true)
     ClearESP()
-    Library.Unloaded = true
+
+    -- wipe the shared global so re-injection starts completely fresh
+    getgenv().__DH = nil
 end)
 
 print("=== Jitler Hub ESP Loaded ===")
