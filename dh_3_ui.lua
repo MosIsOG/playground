@@ -1363,6 +1363,83 @@ if SaveManager.LoadAutoloadConfig then
     SaveManager:LoadAutoloadConfig()
 end
 
+ThemeManager:SetFolder("MissionHunterESP")
+SaveManager:SetFolder("MissionHunterESP")
+
+ThemeManager:ApplyToTab(Tabs.Theme)
+SaveManager:BuildConfigSection(Tabs.Config)
+
+if SaveManager.LoadAutoloadConfig then
+    SaveManager:LoadAutoloadConfig()
+end
+
+-- ==================== AUTOFARM TAB ====================
+local AFGroup = Tabs.Autofarm:AddLeftGroupbox("Payload Cart")
+
+AFGroup:AddToggle("PayloadFarm", {
+    Text    = "Auto Minigame (Keep Bar on Line)",
+    Default = Config.PayloadFarm,
+    Tooltip = "Automatically holds LMB to keep the green bar over the white marker in the Payload Cart minigame",
+    Callback = function(v) Config.PayloadFarm = v QueueSave() end,
+})
+
+-- Heartbeat: read bar/marker positions from UI frames and simulate LMB hold
+do
+    local VIM           = VirtualInputManager
+    local mouseHeld     = false
+
+    local function setHeld(hold)
+        if mouseHeld == hold then return end
+        mouseHeld = hold
+        local vp = workspace.CurrentCamera.ViewportSize
+        VIM:SendMouseButtonEvent(vp.X / 2, vp.Y / 2, 0, hold, game, 0)
+    end
+
+    local function getMinigameFrame()
+        local gui = LocalPlayer.PlayerGui
+        local f = gui:FindFirstChild("HUD_Stay_IgnoreInset")
+        f = f and f:FindFirstChild("Interactions")
+        f = f and f:FindFirstChild("Minigames")
+        f = f and f:FindFirstChild("KeepBarOverLine")
+        return f
+    end
+
+    local afConn = RunService.Heartbeat:Connect(function()
+        if not Config.Enabled or not Config.PayloadFarm then
+            setHeld(false)
+            return
+        end
+
+        local frame = getMinigameFrame()
+        if not frame or not frame.Visible then
+            setHeld(false)
+            return
+        end
+
+        local mainBarHolder = frame:FindFirstChild("Main")
+        mainBarHolder = mainBarHolder and mainBarHolder:FindFirstChild("MainBarHolder")
+        if not mainBarHolder then return end
+
+        -- Bar position and marker position are stored as UDim2.fromScale(pos, 0.5)
+        local mainBar = mainBarHolder:FindFirstChild("MainBar")
+        local bar     = mainBar and mainBar:FindFirstChild("Bar")
+        local marker  = mainBarHolder:FindFirstChild("Marker")
+        if not bar or not marker then return end
+
+        local barPos    = bar.Position.X.Scale     -- center of green bar (0–1)
+        local markerPos = marker.Position.X.Scale  -- center of white line (0–1)
+
+        -- Hold LMB to rise toward marker; release to drop toward marker
+        if barPos < markerPos then
+            setHeld(true)
+        elseif barPos > markerPos then
+            setHeld(false)
+        end
+    end)
+
+    table.insert(Connections, afConn)
+end
+
 -- ==================== CLEANUP ====================
 Library:OnUnload(function()
     -- 1. save state
