@@ -165,7 +165,6 @@ end
 -- like any animation entry. Registered here so LoadOverrides() can apply saved tweaks.
 RegisterAnim("Effect", "Puppet",      "effect:Puppet",    0, 7,  "parry")
 RegisterAnim("Effect", "Temari Ball", "effect:TemariBall", 0, 7,  "parry")
-RegisterAnim("Effect", "Ice Buddha",  "effect:IceBuddha",  0, 10, "parry")
 
 -- ---------- saved edits (overrides + custom animations) ----------
 local OverrideFile = ConfigFolder .. "/parry_overrides.json"
@@ -571,30 +570,6 @@ local EffectTriggers = {
             if not child:IsA("BasePart") then return false end
             return child.Name == "Start2" or child.Name == "Shoot"
                 or child.Name == "Start"  or child.Name == "shootBeams"
-        end,
-    },
-    {
-        id     = "effect:IceBuddha",
-        -- iceBuddha module clones Douma.IceBuddha (name="IceBuddha") into workspace.Thrown.
-        -- Particles emit in 3 waves: t=1s, t=1.85s, t=2.85s from spawn.
-        -- Each wave needs its own parry; a Heartbeat loop handles repeated clones.
-        detect = function(child)
-            return child:IsA("Model") and child.Name == "IceBuddha"
-        end,
-        -- Override the standard single-fire response with a timed multi-parry sequence.
-        onMatch = function(child, d)
-            task.spawn(function()
-                -- wave timings from iceBuddha source: wait(1), wait(0.85), wait(1)
-                local waves = { 1, 0.85, 1 }
-                for _, w in ipairs(waves) do
-                    task.wait(w)
-                    if not child.Parent or not ApAlive then return end
-                    if Config.Enabled and Config.EffectParry then
-                        dbg("Ice Buddha wave → " .. d.action)
-                        Respond({ action = d.action })
-                    end
-                end
-            end)
         end,
     },
 }
