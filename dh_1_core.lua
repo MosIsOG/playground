@@ -723,5 +723,6 @@ S.TweenService=TweenService; S.UserInputService=UserInputService
 S.ReplicatedStorage=ReplicatedStorage; S.TeleportService=TeleportService
 S.HttpService=HttpService; S.VirtualInputManager=VirtualInputManager; S.LocalPlayer=LocalPlayer
 S.GetHumanoid=GetHumanoid; S.StartWalkspeed=StartWalkspeed; S.StopWalkspeed=StopWalkspeed
+S.ClearESP=ClearESP; S.RemoveESP=RemoveESP
 S.fetchServers=fetchServers
 print('[DH] Core loaded')
