@@ -576,8 +576,8 @@ local EffectTriggers = {
 
 task.spawn(function()
     local Thrown = Workspace:WaitForChild("Thrown", 30)
-    if not Thrown then
-        warn("[EffectParry] workspace.Thrown not found — effect detection disabled")
+    if not Thrown or not ApAlive then  -- bail if unloaded during wait
+        if not Thrown then warn("[EffectParry] workspace.Thrown not found — effect detection disabled") end
         return
     end
 
@@ -646,7 +646,7 @@ end)
 task.spawn(function()
     local function watchBall(arena)
         local ball = arena:WaitForChild("EventBall_Live", 30)
-        if not ball then return end
+        if not ball or not ApAlive then return end  -- bail if unloaded during wait
         local ballPart = ball.PrimaryPart
         if not ballPart then return end
 
