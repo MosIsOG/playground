@@ -383,7 +383,8 @@ local function Respond(data)
         DoDodge()
     else
         local sinceLast = now - LastParry
-        if sinceLast < PARRY_RECOVERY then
+        -- Only enter dodge-fallback if the feature is enabled
+        if Config.PostParryDodge and sinceLast < PARRY_RECOVERY then
             -- Still in post-parry window: parry is unavailable, dodge as fallback
             if now - LastDodge < Config.ParryCooldown then return end
             LastDodge = now
