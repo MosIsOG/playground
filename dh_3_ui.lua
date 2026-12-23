@@ -1420,10 +1420,9 @@ do
         mainBarHolder = mainBarHolder and mainBarHolder:FindFirstChild("MainBarHolder")
         if not mainBarHolder then return end
 
-        -- Bar position and marker position are stored as UDim2.fromScale(pos, 0.5)
-        local mainBar = mainBarHolder:FindFirstChild("MainBar")
-        local bar     = mainBar and mainBar:FindFirstChild("Bar")
-        local marker  = mainBarHolder:FindFirstChild("Marker")
+        -- Bar and Marker are direct children of MainBarHolder (AnchorPoint = 0.5,0.5)
+        local bar    = mainBarHolder:FindFirstChild("Bar")
+        local marker = mainBarHolder:FindFirstChild("Marker")
         if not bar or not marker then return end
 
         local barPos    = bar.Position.X.Scale     -- center of green bar (0–1)
