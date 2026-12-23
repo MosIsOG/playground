@@ -1388,7 +1388,7 @@ AFGroup:AddToggle("PayloadFarm", {
 })
 
 do
-    local VIM       = VirtualInputManager
+    local VIM       = game:GetService("VirtualInputManager")
     local mouseHeld = false
 
     local function getBarHolder()
