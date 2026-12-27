@@ -12,6 +12,15 @@ local PLACE_MENU     = 11641576792
 local PLACE_TOKYO    = 14220581261
 local PLACE_GAUNTLET = 99787704841368  -- "Loadable" — Gauntlet / World Event server
 
+local function isNonGauntletEventServer()
+    local active = Workspace:GetAttribute("ActiveEvent") == true
+    local secure = tostring(Workspace:GetAttribute("EventSignup") or ""):upper() == "SECURE"
+    local scheduled = type(Workspace:GetAttribute("ScheduledEvent")) == "string"
+        and Workspace:GetAttribute("ScheduledEvent") ~= ""
+    local reserved = Workspace:GetAttribute("isReserved") == true
+    return reserved and (active or secure or scheduled)
+end
+
 local function ping()
     pcall(request, { Url = BASE_URL .. "/ping?account=" .. LocalPlayer.Name, Method = "GET" })
 end
@@ -130,6 +139,13 @@ elseif placeId == PLACE_TOKYO then
         warn("[state] TOKYO — player never finished loading, skipping")
     else
         print("[state] TOKYO — player loaded")
+    end
+
+    if isNonGauntletEventServer() then
+        print("[state] TOKYO - non-Gauntlet event server detected")
+        writeFlag("in_event")
+        pcall(request, { Url = BASE_URL .. "/in_event?account=" .. LocalPlayer.Name, Method = "GET" })
+        return
     end
 
     local flag = readFlag()
