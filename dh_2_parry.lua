@@ -191,6 +191,14 @@ end
 RegisterAnim("Effect", "Puppet",      "effect:Puppet",    0, 7,  "parry")
 RegisterAnim("Effect", "Temari Ball", "effect:TemariBall", 0, 7,  "parry")
 
+-- Tool-based moves.  These skills are removed from the attacker's Backpack
+-- when cast, then recreated with a Cooldown child.  The removal is the cast
+-- signal, so these deliberately respond immediately (no animation delay).
+-- They are normal ParryData entries, which means the Parry Table can change
+-- enabled/action/cooldown settings without changing the watcher below.
+RegisterAnim("Tool", "Pillar Smash", "tool:Pillar Smash", 0, nil, "dodge")
+RegisterAnim("Tool", "Summon Door",  "tool:Summon Door",  0, nil, "dodge")
+
 -- ---------- saved edits (overrides + custom animations) ----------
 local OverrideFile = ConfigFolder .. "/parry_overrides.json"
 local Overrides = {}       -- [id] = { enabled, action, delay, trigger, distance }
@@ -667,6 +675,54 @@ task.spawn(function()
         end)
     end))
 end)
+
+-- ==================== TOOL MOVE DETECTION ====================
+-- A cast removes the skill Tool from the attacker's Backpack.  Do not wait
+-- for the replacement Tool: by then the move has already started.  The
+-- attacker's character is used as the proximity/facing gate so a distant
+-- player's loadout changes cannot trigger a dodge.
+local ToolMoveNames = {
+    ["Pillar Smash"] = "tool:Pillar Smash",
+    ["Summon Door"] = "tool:Summon Door",
+}
+local WatchedBackpacks = setmetatable({}, { __mode = "k" })
+
+local function WatchBackpack(player, backpack)
+    if player == LocalPlayer or not backpack or WatchedBackpacks[backpack] then return end
+    WatchedBackpacks[backpack] = true
+
+    table.insert(ApConns, backpack.ChildRemoved:Connect(function(child)
+        if not ApAlive or not Config.Enabled or not Config.AutoParry then return end
+        if not child:IsA("Tool") then return end
+
+        local id = ToolMoveNames[child.Name]
+        local data = id and ParryData[id]
+        if not data or not data.enabled then return end
+
+        local model = player.Character
+        if not model or not model.Parent or not IsAlive(model) then return end
+        local dist = Distance(model)
+        if not dist or dist > Config.ParryRange then return end
+        if Config.FacingCheck and not IsFacingMe(model) then return end
+
+        dbg("tool move detected:", child.Name, "→", data.action,
+            string.format("%.1f studs", dist))
+        -- No task.wait here: the removal itself is the earliest cast signal.
+        Respond({ action = data.action })
+    end))
+end
+
+local function WatchPlayer(player)
+    if player == LocalPlayer then return end
+    local backpack = player:FindFirstChildOfClass("Backpack")
+    if backpack then WatchBackpack(player, backpack) end
+    table.insert(ApConns, player.ChildAdded:Connect(function(child)
+        if child:IsA("Backpack") then WatchBackpack(player, child) end
+    end))
+end
+
+for _, player in ipairs(Players:GetPlayers()) do WatchPlayer(player) end
+table.insert(ApConns, Players.PlayerAdded:Connect(WatchPlayer))
 
 
 -- ==================== TEMARI BALL DETECTION ====================
