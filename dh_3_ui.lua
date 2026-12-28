@@ -1468,6 +1468,48 @@ do
     table.insert(Connections, afConn)
 end
 
+-- ==================== CHASE KEYBIND ====================
+-- Chase is stored as a skillTemplate in the Backpack. Resolve it by its
+-- ToolName attribute so it does not need to occupy a main/loadout slot.
+do
+    local chaseBusy = false
+
+    local function findChaseTool()
+        local character = LocalPlayer.Character
+        local backpack = LocalPlayer:FindFirstChildOfClass("Backpack")
+
+        for _, container in ipairs({ character, backpack }) do
+            if container then
+                for _, tool in ipairs(container:GetChildren()) do
+                    if tool:IsA("Tool") and tool:GetAttribute("ToolName") == "Chase" then
+                        return tool
+                    end
+                end
+            end
+        end
+    end
+
+    local chaseConn = UserInputService.InputBegan:Connect(function(input, processed)
+        if processed or chaseBusy or input.KeyCode ~= Enum.KeyCode.Z then return end
+
+        local character = LocalPlayer.Character
+        local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+        local chase = findChaseTool()
+        if not humanoid or not chase then return end
+
+        chaseBusy = true
+        humanoid:EquipTool(chase)
+        task.wait()
+        if chase.Parent == character then
+            chase:Activate()
+        end
+        task.delay(0.25, function()
+            chaseBusy = false
+        end)
+    end)
+    table.insert(Connections, chaseConn)
+end
+
 -- ==================== CLEANUP ====================
 Library:OnUnload(function()
     -- 1. save state
