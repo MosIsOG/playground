@@ -364,6 +364,7 @@ local ApConns = {}
 local ApAnimators = setmetatable({}, { __mode = "k" }) -- [animator] = model
 local ApHooked = setmetatable({}, { __mode = "k" })
 local Handled = setmetatable({}, { __mode = "k" })     -- [track] = true
+local RecentCandidates = setmetatable({}, { __mode = "k" }) -- [model] = {[id] = time}
 local UnknownSeen, UnknownLog = {}, {}
 local LastParry = 0
 local LastDodge = 0
@@ -540,12 +541,18 @@ local function HandleSwing(track, model, data)
     untilParry = math.max(untilParry - GetPingCompMs() / 1000, 0)
 
     local fireAt = os.clock() + untilParry
+    -- Once this close to impact, always commit. Animation blending/stopping
+    -- during the final window is too ambiguous to call a feint safely.
+    local commitAt = fireAt - math.min(0.12, untilParry * 0.5)
     local feinted = false
 
     -- check every frame so a feint is caught the moment it starts
     while os.clock() < fireAt do
         if not ApAlive or not Config.AutoParry or not Config.Enabled then return end
         if not track.IsPlaying then
+            if os.clock() >= commitAt then
+                break
+            end
             -- A normal attack ending is not a feint. Only treat an early
             -- stop as a feint; finished tracks commonly blend their weight
             -- out on the same frame as the hit window.
@@ -648,6 +655,17 @@ local function consider(track, model)
     end
 
     if data then
+        -- AnimationPlayed and the polling fallback can observe equivalent
+        -- tracks in the same frame. Suppress only near-identical candidates;
+        -- later legitimate combo swings remain eligible.
+        local recent = RecentCandidates[model]
+        if not recent then
+            recent = {}
+            RecentCandidates[model] = recent
+        end
+        local now = os.clock()
+        if id and recent[id] and now - recent[id] < 0.10 then return end
+        if id then recent[id] = now end
         if data.enabled and Config.AutoParry and Config.Enabled then
             -- read trigger at the moment the animation starts so edits apply live
             local handler = data.trigger == "distance" and HandleProximity
