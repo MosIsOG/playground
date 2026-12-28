@@ -190,6 +190,7 @@ end
 -- like any animation entry. Registered here so LoadOverrides() can apply saved tweaks.
 RegisterAnim("Effect", "Puppet",      "effect:Puppet",    0, 7,  "parry")
 RegisterAnim("Effect", "Temari Ball", "effect:TemariBall", 0, 7,  "parry")
+RegisterAnim("Effect", "WindBDA",     "effect:WindBDA",    0, 250, "dodge")
 
 -- Tool-based moves.  These skills are removed from the attacker's Backpack
 -- when cast, then recreated with a Cooldown child.  The removal is the cast
@@ -198,6 +199,19 @@ RegisterAnim("Effect", "Temari Ball", "effect:TemariBall", 0, 7,  "parry")
 -- enabled/action/cooldown settings without changing the watcher below.
 RegisterAnim("Tool", "Pillar Smash", "tool:Pillar Smash", 0, nil, "dodge")
 RegisterAnim("Tool", "Summon Door",  "tool:Summon Door",  0, nil, "dodge")
+
+-- Biwa Door animations are stored outside Assets.Animations.Skills.
+for _, move in ipairs({
+    { "Biwa Door Open",     139809163081397, 15711239214, 70419109278484 },
+    { "Biwa Door Open New", 137312607338749, 93113653755046, 110501018067237 },
+}) do
+    for index = 2, #move do
+        local id = tostring(move[index])
+        if not ParryData[id] then
+            RegisterAnim("Tool", move[1] .. " " .. (index - 1), id, 0, nil, "dodge")
+        end
+    end
+end
 
 -- SkillTree moves that are not all exposed as named Animation instances.
 -- Blood Barrage has a dedicated animation plus two replicated variants;
@@ -350,11 +364,16 @@ local ApConns = {}
 local ApAnimators = setmetatable({}, { __mode = "k" }) -- [animator] = model
 local ApHooked = setmetatable({}, { __mode = "k" })
 local Handled = setmetatable({}, { __mode = "k" })     -- [track] = true
+local RecentCandidates = setmetatable({}, { __mode = "k" }) -- [model] = {[id] = time}
 local UnknownSeen, UnknownLog = {}, {}
 local LastParry = 0
 local LastDodge = 0
 local ApAlive = true
 local PingEwma = nil
+local PendingParries = {}
+local AdaptiveStep = 0.02
+local AdaptiveMin = 0.03
+local AdaptiveMax = 1.5
 
 -- args for the Block remote (check with the BlockSpy script if parries don't register)
 local PressArgs = { true }
@@ -507,8 +526,47 @@ local function Respond(data)
             return
         end
         LastParry = now
+        if Config.AutoTuneParry ~= false and tostring(data.id or ""):match("^%d+$") then
+            PendingParries[data.id] = { at = now, data = data }
+        end
         DoParry()
     end
+end
+
+local function AdaptFailedParry()
+    if Config.AutoTuneParry == false then return end
+    local now = os.clock()
+    local best
+    for id, pending in pairs(PendingParries) do
+        local age = now - pending.at
+        if age > 0.8 then
+            PendingParries[id] = nil
+        elseif not best or pending.at > best.at then
+            best = pending
+        end
+    end
+    if not best then return end
+
+    -- Damage after our press means we parried too early: move the target
+    -- timing later. Damage just before the press means it was too late.
+    local offset = now - best.at
+    local adjustment
+    if offset > 0.08 then
+        adjustment = AdaptiveStep
+    elseif offset < -0.04 then
+        adjustment = -AdaptiveStep
+    else
+        return
+    end
+
+    local data = best.data
+    local old = data.delay
+    data.delay = math.clamp(old + adjustment, AdaptiveMin, AdaptiveMax)
+    Touch(data)
+    PendingParries[data.id] = nil
+    dbg("adaptive timing:", data.style, data.name,
+        string.format("%.3f -> %.3f", old, data.delay),
+        adjustment > 0 and "later" or "earlier")
 end
 
 -- TRIGGER: wait for the delay, watch every frame for a feint
@@ -526,12 +584,24 @@ local function HandleSwing(track, model, data)
     untilParry = math.max(untilParry - GetPingCompMs() / 1000, 0)
 
     local fireAt = os.clock() + untilParry
+    -- Once this close to impact, always commit. Animation blending/stopping
+    -- during the final window is too ambiguous to call a feint safely.
+    local commitAt = fireAt - math.min(0.12, untilParry * 0.5)
     local feinted = false
 
     -- check every frame so a feint is caught the moment it starts
     while os.clock() < fireAt do
         if not ApAlive or not Config.AutoParry or not Config.Enabled then return end
-        if not track.IsPlaying or track.WeightTarget <= 0.01 or track.WeightCurrent <= 0.01 then
+        if not track.IsPlaying then
+            if os.clock() >= commitAt then
+                break
+            end
+            -- A normal attack ending is not a feint. Only treat an early
+            -- stop as a feint; finished tracks commonly blend their weight
+            -- out on the same frame as the hit window.
+            local nearNaturalEnd = track.Length > 0
+                and track.TimePosition >= track.Length - 0.08
+            if nearNaturalEnd then return end
             feinted = true
             break
         end
@@ -566,7 +636,10 @@ end
 -- the entry and is bounded to avoid a runaway loop on malformed tracks.
 local function HandleMultiHit(track, model, data)
     HandleSwing(track, model, data)
-    local interval = math.max(0.05, tonumber(data.hitInterval) or 0.18)
+    -- Speed Up changes AnimationTrack.Speed; shorten the repeat interval by
+    -- the same factor so faster Kick Course variants are not under-parried.
+    local interval = math.max(0.05, (tonumber(data.hitInterval) or 0.18)
+        / math.max(track.Speed, 0.05))
     local deadline = os.clock() + 2.5
     while ApAlive and track.IsPlaying and os.clock() < deadline do
         if not Config.AutoParry or not Config.Enabled then return end
@@ -625,6 +698,17 @@ local function consider(track, model)
     end
 
     if data then
+        -- AnimationPlayed and the polling fallback can observe equivalent
+        -- tracks in the same frame. Suppress only near-identical candidates;
+        -- later legitimate combo swings remain eligible.
+        local recent = RecentCandidates[model]
+        if not recent then
+            recent = {}
+            RecentCandidates[model] = recent
+        end
+        local now = os.clock()
+        if id and recent[id] and now - recent[id] < 0.10 then return end
+        if id then recent[id] = now end
         if data.enabled and Config.AutoParry and Config.Enabled then
             -- read trigger at the moment the animation starts so edits apply live
             local handler = data.trigger == "distance" and HandleProximity
@@ -692,8 +776,16 @@ task.spawn(function()
     table.insert(ApConns, parried.Event:Connect(function()
         LastParry = 0
         LastDodge = 0
+        for id in pairs(PendingParries) do PendingParries[id] = nil end
         dbg("parry confirmed by CustomEvents.Parried")
     end))
+
+    local damaged = events:FindFirstChild("Damaged")
+    if damaged and damaged:IsA("BindableEvent") then
+        table.insert(ApConns, damaged.Event:Connect(function()
+            AdaptFailedParry()
+        end))
+    end
 end)
 
 -- polling fallback (catches tracks the event misses)
@@ -853,6 +945,55 @@ end
 for _, player in ipairs(Players:GetPlayers()) do WatchPlayer(player) end
 table.insert(ApConns, Players.PlayerAdded:Connect(WatchPlayer))
 
+-- ==================== BIWA EFFECT DETECTION ====================
+-- These effects are visual-only: DemonDoorSmall_New disables touch/query/
+-- collision, while Summon Door emits a Part named Slam under Workspace.
+-- ChildAdded is therefore the reliable cast signal.
+local SeenBiwaEffects = setmetatable({}, { __mode = "k" })
+local function BiwaEffectPosition(object)
+    if object:IsA("BasePart") then return object.Position end
+    if object:IsA("Model") then
+        local part = object.PrimaryPart or object:FindFirstChildWhichIsA("BasePart", true)
+        return part and part.Position
+    end
+end
+
+local function TryBiwaEffect(object)
+    if not ApAlive or SeenBiwaEffects[object] then return end
+    if not Config.Enabled or not Config.AutoParry then return end
+    local action
+    local isPillar = object.Name == "DemonDoorSmall_New"
+        or object:FindFirstChild("Pillar_Visual", true) ~= nil
+    local isDoor = object:IsA("BasePart") and object.Name == "Slam"
+    local isWind = object.Name == "WindBDA"
+        or object:FindFirstChild("WindAOE", true) ~= nil
+    if isPillar then action = "tool:Pillar Smash"
+    elseif isDoor then action = "tool:Summon Door"
+    elseif isWind then action = "effect:WindBDA"
+    else return end
+
+    local data = ParryData[action]
+    if not data or not data.enabled then return end
+    local root = MyRoot()
+    local position = BiwaEffectPosition(object)
+    local maxRange = tonumber(Config.BiwaEffectRange) or 250
+    if root and position and (root.Position - position).Magnitude > maxRange then return end
+    SeenBiwaEffects[object] = true
+    dbg("Biwa effect detected:", data.name, "->", data.action)
+    Respond({ action = data.action })
+end
+
+table.insert(ApConns, Workspace.ChildAdded:Connect(function(child)
+    task.defer(function() if child.Parent then TryBiwaEffect(child) end end)
+end))
+
+task.spawn(function()
+    local thrown = Workspace:FindFirstChild("Thrown") or Workspace:WaitForChild("Thrown", 30)
+    if not thrown then return end
+    table.insert(ApConns, thrown.ChildAdded:Connect(function(child)
+        task.defer(function() if child.Parent then TryBiwaEffect(child) end end)
+    end))
+end)
 
 -- ==================== TEMARI BALL DETECTION ====================
 -- workspace.TemariBallArena_Live.EventBall_Live.Ball (MeshPart) moves around the arena.
