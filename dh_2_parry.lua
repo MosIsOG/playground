@@ -211,6 +211,41 @@ RegisterAnim("Skills", "Blood Barrage Track", "track:Blood Barrage", 0.28)
 ParryData["track:Kick Course"].multiHit = true
 ParryData["track:Kick Course"].hitInterval = 0.18
 
+-- Register the remaining skill animations without duplicating any existing
+-- numeric entry.  A skill folder also contains setup, victim, idle, and
+-- reload animations; those are excluded because they are not incoming hits.
+local SkillAnimationExclusions = {
+    "idle", "victim", "startup", "start", "reload", "loop", "pose",
+    "grabbed", "enemy", "running", "roar", "counter",
+}
+local function IsExcludedSkillAnimation(name)
+    local lower = name:lower()
+    for _, word in ipairs(SkillAnimationExclusions) do
+        if lower:find(word, 1, true) then return true end
+    end
+    return false
+end
+
+local skillAnimations = ReplicatedStorage:FindFirstChild("Assets")
+    and ReplicatedStorage.Assets:FindFirstChild("Animations")
+    and ReplicatedStorage.Assets.Animations:FindFirstChild("Skills")
+if skillAnimations then
+    for _, animation in ipairs(skillAnimations:GetChildren()) do
+        if animation:IsA("Animation") and not IsExcludedSkillAnimation(animation.Name) then
+            local id = tostring(animation.AnimationId):match("%d+$")
+            if id and not ParryData[id] then
+                local entry = RegisterAnim("SkillAnimation", animation.Name, id, 0.3)
+                local lower = animation.Name:lower()
+                if lower:find("barrage", 1, true) or lower:find("course", 1, true)
+                    or lower:find("combo", 1, true) or lower:find("flurry", 1, true) then
+                    entry.multiHit = true
+                    entry.hitInterval = 0.18
+                end
+            end
+        end
+    end
+end
+
 -- ---------- saved edits (overrides + custom animations) ----------
 local OverrideFile = ConfigFolder .. "/parry_overrides.json"
 local Overrides = {}       -- [id] = { enabled, action, delay, trigger, distance }
