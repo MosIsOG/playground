@@ -190,6 +190,7 @@ end
 -- like any animation entry. Registered here so LoadOverrides() can apply saved tweaks.
 RegisterAnim("Effect", "Puppet",      "effect:Puppet",    0, 7,  "parry")
 RegisterAnim("Effect", "Temari Ball", "effect:TemariBall", 0, 7,  "parry")
+RegisterAnim("Effect", "WindBDA",     "effect:WindBDA",    0, 250, "dodge")
 
 -- Tool-based moves.  These skills are removed from the attacker's Backpack
 -- when cast, then recreated with a Cooldown child.  The removal is the cast
@@ -579,7 +580,10 @@ end
 -- the entry and is bounded to avoid a runaway loop on malformed tracks.
 local function HandleMultiHit(track, model, data)
     HandleSwing(track, model, data)
-    local interval = math.max(0.05, tonumber(data.hitInterval) or 0.18)
+    -- Speed Up changes AnimationTrack.Speed; shorten the repeat interval by
+    -- the same factor so faster Kick Course variants are not under-parried.
+    local interval = math.max(0.05, (tonumber(data.hitInterval) or 0.18)
+        / math.max(track.Speed, 0.05))
     local deadline = os.clock() + 2.5
     while ApAlive and track.IsPlaying and os.clock() < deadline do
         if not Config.AutoParry or not Config.Enabled then return end
@@ -886,8 +890,11 @@ local function TryBiwaEffect(object)
     local isPillar = object.Name == "DemonDoorSmall_New"
         or object:FindFirstChild("Pillar_Visual", true) ~= nil
     local isDoor = object:IsA("BasePart") and object.Name == "Slam"
+    local isWind = object.Name == "WindBDA"
+        or object:FindFirstChild("WindAOE", true) ~= nil
     if isPillar then action = "tool:Pillar Smash"
     elseif isDoor then action = "tool:Summon Door"
+    elseif isWind then action = "effect:WindBDA"
     else return end
 
     local data = ParryData[action]
