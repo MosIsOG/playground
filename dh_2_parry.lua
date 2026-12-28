@@ -208,6 +208,8 @@ RegisterAnim("Skills", "Blood Barrage Variant 2", 108444615887358, 0.28)
 RegisterAnim("Skills", "Kick Course",  "track:Kick Course",  0.18)
 RegisterAnim("Skills", "Blood Grab",   "track:Blood Grab",   0.28)
 RegisterAnim("Skills", "Blood Barrage Track", "track:Blood Barrage", 0.28)
+ParryData["track:Kick Course"].multiHit = true
+ParryData["track:Kick Course"].hitInterval = 0.18
 
 -- ---------- saved edits (overrides + custom animations) ----------
 local OverrideFile = ConfigFolder .. "/parry_overrides.json"
@@ -523,6 +525,26 @@ local function HandleSwing(track, model, data)
     Respond(data)
 end
 
+-- Kick Course is a flurry rather than a single hit. After the first timed
+-- response, keep responding while the same attack track is active so each
+-- hit gets a chance to be blocked. The interval is intentionally editable on
+-- the entry and is bounded to avoid a runaway loop on malformed tracks.
+local function HandleMultiHit(track, model, data)
+    HandleSwing(track, model, data)
+    local interval = math.max(0.05, tonumber(data.hitInterval) or 0.18)
+    local deadline = os.clock() + 2.5
+    while ApAlive and track.IsPlaying and os.clock() < deadline do
+        if not Config.AutoParry or not Config.Enabled then return end
+        if not model.Parent or not IsAlive(model) then return end
+        local dist = Distance(model)
+        if dist and dist <= Config.ParryRange
+            and (not Config.FacingCheck or IsFacingMe(model)) then
+            Respond(data)
+        end
+        task.wait(interval)
+    end
+end
+
 -- distance trigger: respond the moment the attacker closes to data.dist studs
 local function HandleProximity(track, model, data)
     while track.IsPlaying and ApAlive do
@@ -570,7 +592,9 @@ local function consider(track, model)
     if data then
         if data.enabled and Config.AutoParry and Config.Enabled then
             -- read trigger at the moment the animation starts so edits apply live
-            task.spawn(data.trigger == "distance" and HandleProximity or HandleSwing, track, model, data)
+            local handler = data.trigger == "distance" and HandleProximity
+                or (data.multiHit and HandleMultiHit or HandleSwing)
+            task.spawn(handler, track, model, data)
         end
     elseif id and Config.ParryDebug and not UnknownSeen[id] then
         local d = Distance(model)
