@@ -370,6 +370,10 @@ local LastParry = 0
 local LastDodge = 0
 local ApAlive = true
 local PingEwma = nil
+local PendingParries = {}
+local AdaptiveStep = 0.02
+local AdaptiveMin = 0.03
+local AdaptiveMax = 1.5
 
 -- args for the Block remote (check with the BlockSpy script if parries don't register)
 local PressArgs = { true }
@@ -522,8 +526,47 @@ local function Respond(data)
             return
         end
         LastParry = now
+        if Config.AutoTuneParry ~= false and tostring(data.id or ""):match("^%d+$") then
+            PendingParries[data.id] = { at = now, data = data }
+        end
         DoParry()
     end
+end
+
+local function AdaptFailedParry()
+    if Config.AutoTuneParry == false then return end
+    local now = os.clock()
+    local best
+    for id, pending in pairs(PendingParries) do
+        local age = now - pending.at
+        if age > 0.8 then
+            PendingParries[id] = nil
+        elseif not best or pending.at > best.at then
+            best = pending
+        end
+    end
+    if not best then return end
+
+    -- Damage after our press means we parried too early: move the target
+    -- timing later. Damage just before the press means it was too late.
+    local offset = now - best.at
+    local adjustment
+    if offset > 0.08 then
+        adjustment = AdaptiveStep
+    elseif offset < -0.04 then
+        adjustment = -AdaptiveStep
+    else
+        return
+    end
+
+    local data = best.data
+    local old = data.delay
+    data.delay = math.clamp(old + adjustment, AdaptiveMin, AdaptiveMax)
+    Touch(data)
+    PendingParries[data.id] = nil
+    dbg("adaptive timing:", data.style, data.name,
+        string.format("%.3f -> %.3f", old, data.delay),
+        adjustment > 0 and "later" or "earlier")
 end
 
 -- TRIGGER: wait for the delay, watch every frame for a feint
@@ -733,8 +776,16 @@ task.spawn(function()
     table.insert(ApConns, parried.Event:Connect(function()
         LastParry = 0
         LastDodge = 0
+        for id in pairs(PendingParries) do PendingParries[id] = nil end
         dbg("parry confirmed by CustomEvents.Parried")
     end))
+
+    local damaged = events:FindFirstChild("Damaged")
+    if damaged and damaged:IsA("BindableEvent") then
+        table.insert(ApConns, damaged.Event:Connect(function()
+            AdaptFailedParry()
+        end))
+    end
 end)
 
 -- polling fallback (catches tracks the event misses)
