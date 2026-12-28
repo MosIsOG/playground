@@ -199,6 +199,19 @@ RegisterAnim("Effect", "Temari Ball", "effect:TemariBall", 0, 7,  "parry")
 RegisterAnim("Tool", "Pillar Smash", "tool:Pillar Smash", 0, nil, "dodge")
 RegisterAnim("Tool", "Summon Door",  "tool:Summon Door",  0, nil, "dodge")
 
+-- Biwa Door animations are stored outside Assets.Animations.Skills.
+for _, move in ipairs({
+    { "Biwa Door Open",     139809163081397, 15711239214, 70419109278484 },
+    { "Biwa Door Open New", 137312607338749, 93113653755046, 110501018067237 },
+}) do
+    for index = 2, #move do
+        local id = tostring(move[index])
+        if not ParryData[id] then
+            RegisterAnim("Tool", move[1] .. " " .. (index - 1), id, 0, nil, "dodge")
+        end
+    end
+end
+
 -- SkillTree moves that are not all exposed as named Animation instances.
 -- Blood Barrage has a dedicated animation plus two replicated variants;
 -- Kick Course and Blood Grab are also registered by track name below.
@@ -853,6 +866,52 @@ end
 for _, player in ipairs(Players:GetPlayers()) do WatchPlayer(player) end
 table.insert(ApConns, Players.PlayerAdded:Connect(WatchPlayer))
 
+-- ==================== BIWA EFFECT DETECTION ====================
+-- These effects are visual-only: DemonDoorSmall_New disables touch/query/
+-- collision, while Summon Door emits a Part named Slam under Workspace.
+-- ChildAdded is therefore the reliable cast signal.
+local SeenBiwaEffects = setmetatable({}, { __mode = "k" })
+local function BiwaEffectPosition(object)
+    if object:IsA("BasePart") then return object.Position end
+    if object:IsA("Model") then
+        local part = object.PrimaryPart or object:FindFirstChildWhichIsA("BasePart", true)
+        return part and part.Position
+    end
+end
+
+local function TryBiwaEffect(object)
+    if not ApAlive or SeenBiwaEffects[object] then return end
+    if not Config.Enabled or not Config.AutoParry then return end
+    local action
+    local isPillar = object.Name == "DemonDoorSmall_New"
+        or object:FindFirstChild("Pillar_Visual", true) ~= nil
+    local isDoor = object:IsA("BasePart") and object.Name == "Slam"
+    if isPillar then action = "tool:Pillar Smash"
+    elseif isDoor then action = "tool:Summon Door"
+    else return end
+
+    local data = ParryData[action]
+    if not data or not data.enabled then return end
+    local root = MyRoot()
+    local position = BiwaEffectPosition(object)
+    local maxRange = tonumber(Config.BiwaEffectRange) or 250
+    if root and position and (root.Position - position).Magnitude > maxRange then return end
+    SeenBiwaEffects[object] = true
+    dbg("Biwa effect detected:", data.name, "->", data.action)
+    Respond({ action = data.action })
+end
+
+table.insert(ApConns, Workspace.ChildAdded:Connect(function(child)
+    task.defer(function() if child.Parent then TryBiwaEffect(child) end end)
+end))
+
+task.spawn(function()
+    local thrown = Workspace:FindFirstChild("Thrown") or Workspace:WaitForChild("Thrown", 30)
+    if not thrown then return end
+    table.insert(ApConns, thrown.ChildAdded:Connect(function(child)
+        task.defer(function() if child.Parent then TryBiwaEffect(child) end end)
+    end))
+end)
 
 -- ==================== TEMARI BALL DETECTION ====================
 -- workspace.TemariBallArena_Live.EventBall_Live.Ball (MeshPart) moves around the arena.
