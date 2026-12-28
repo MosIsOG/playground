@@ -1390,6 +1390,8 @@ AFGroup:AddToggle("PayloadFarm", {
 do
     local VIM       = game:GetService("VirtualInputManager")
     local mouseHeld = false
+    local lastBarCenter, lastSample = nil, nil
+    local barVelocity = 0
 
     local function getBarHolder()
         local gui = LocalPlayer.PlayerGui
@@ -1410,6 +1412,7 @@ do
 
         local holder = getBarHolder()
         if not holder then
+            lastBarCenter, lastSample, barVelocity = nil, nil, 0
             if mouseHeld then VIM:SendMouseButtonEvent(1, 1, 0, false, game, 0); mouseHeld = false end
             return
         end
@@ -1417,6 +1420,7 @@ do
         local bar    = holder:FindFirstChild("Bar")
         local marker = holder:FindFirstChild("Marker")
         if not bar or not marker then
+            lastBarCenter, lastSample, barVelocity = nil, nil, 0
             if mouseHeld then VIM:SendMouseButtonEvent(1, 1, 0, false, game, 0); mouseHeld = false end
             return
         end
@@ -1429,13 +1433,25 @@ do
 
         local barPos    = bar.Position.X.Scale
         local markerPos = marker.Position.X.Scale
-        local barLeft   = barPos - barSize / 2
-        local barRight  = barPos + barSize / 2
+        local now = os.clock()
+        if lastBarCenter and lastSample then
+            local dt = math.clamp(now - lastSample, 1 / 240, 0.10)
+            local instantVelocity = (barPos - lastBarCenter) / dt
+            barVelocity = barVelocity * 0.65 + instantVelocity * 0.35
+        end
+        lastBarCenter, lastSample = barPos, now
+        local lookAhead = math.clamp(0.055 + math.abs(barVelocity) * 0.012, 0.055, 0.16)
+        local predictedPos = math.clamp(barPos + barVelocity * lookAhead, 0, 1)
+        local barLeft   = predictedPos - barSize / 2
+        local barRight  = predictedPos + barSize / 2
+        local markerLeft  = markerPos - marker.Size.X.Scale / 2
+        local markerRight = markerPos + marker.Size.X.Scale / 2
+        local margin = math.min(0.01, marker.Size.X.Scale * 0.12)
 
         local shouldHold
-        if markerPos > barRight then
+        if barRight < markerLeft + margin then
             shouldHold = true
-        elseif markerPos < barLeft then
+        elseif barLeft > markerRight - margin then
             shouldHold = false
         else
             shouldHold = mouseHeld  -- inside bar: keep current state
