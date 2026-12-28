@@ -545,7 +545,13 @@ local function HandleSwing(track, model, data)
     -- check every frame so a feint is caught the moment it starts
     while os.clock() < fireAt do
         if not ApAlive or not Config.AutoParry or not Config.Enabled then return end
-        if not track.IsPlaying or track.WeightTarget <= 0.01 or track.WeightCurrent <= 0.01 then
+        if not track.IsPlaying then
+            -- A normal attack ending is not a feint. Only treat an early
+            -- stop as a feint; finished tracks commonly blend their weight
+            -- out on the same frame as the hit window.
+            local nearNaturalEnd = track.Length > 0
+                and track.TimePosition >= track.Length - 0.08
+            if nearNaturalEnd then return end
             feinted = true
             break
         end
