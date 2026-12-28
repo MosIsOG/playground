@@ -199,6 +199,16 @@ RegisterAnim("Effect", "Temari Ball", "effect:TemariBall", 0, 7,  "parry")
 RegisterAnim("Tool", "Pillar Smash", "tool:Pillar Smash", 0, nil, "dodge")
 RegisterAnim("Tool", "Summon Door",  "tool:Summon Door",  0, nil, "dodge")
 
+-- SkillTree moves that are not all exposed as named Animation instances.
+-- Blood Barrage has a dedicated animation plus two replicated variants;
+-- Kick Course and Blood Grab are also registered by track name below.
+RegisterAnim("Skills", "Blood Barrage",       74209773625238, 0.28)
+RegisterAnim("Skills", "Blood Barrage Variant 1", 122649715590125, 0.28)
+RegisterAnim("Skills", "Blood Barrage Variant 2", 108444615887358, 0.28)
+RegisterAnim("Skills", "Kick Course",  "track:Kick Course",  0.18)
+RegisterAnim("Skills", "Blood Grab",   "track:Blood Grab",   0.28)
+RegisterAnim("Skills", "Blood Barrage Track", "track:Blood Barrage", 0.28)
+
 -- ---------- saved edits (overrides + custom animations) ----------
 local OverrideFile = ConfigFolder .. "/parry_overrides.json"
 local Overrides = {}       -- [id] = { enabled, action, delay, trigger, distance }
@@ -541,15 +551,28 @@ local function consider(track, model)
     if Config.ParryPlayersOnly and not Players:GetPlayerFromCharacter(model) then return end
 
     local id = tostring(anim.AnimationId):match("%d+$")
-    if not id then return end
+    local data = id and ParryData[id]
 
-    local data = ParryData[id]
+    -- Some SkillTree moves play embedded/anonymous animations.  Their
+    -- AnimationTrack name still carries the move name, so use it only as a
+    -- fallback when the numeric animation lookup misses.
+    if not data then
+        local trackName = tostring(track.Name):lower()
+        if trackName:find("kick course", 1, true) then
+            data = ParryData["track:Kick Course"]
+        elseif trackName:find("blood grab", 1, true) then
+            data = ParryData["track:Blood Grab"]
+        elseif trackName:find("blood barrage", 1, true) then
+            data = ParryData["track:Blood Barrage"]
+        end
+    end
+
     if data then
         if data.enabled and Config.AutoParry and Config.Enabled then
             -- read trigger at the moment the animation starts so edits apply live
             task.spawn(data.trigger == "distance" and HandleProximity or HandleSwing, track, model, data)
         end
-    elseif Config.ParryDebug and not UnknownSeen[id] then
+    elseif id and Config.ParryDebug and not UnknownSeen[id] then
         local d = Distance(model)
         if d and d <= Config.ParryRange + 10 and track.Length < 2.5 then
             UnknownSeen[id] = true
