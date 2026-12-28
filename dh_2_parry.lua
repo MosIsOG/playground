@@ -307,6 +307,7 @@ local UnknownSeen, UnknownLog = {}, {}
 local LastParry = 0
 local LastDodge = 0
 local ApAlive = true
+local PingEwma = nil
 
 -- args for the Block remote (check with the BlockSpy script if parries don't register)
 local PressArgs = { true }
@@ -315,6 +316,34 @@ local BlockRemote
 
 local function dbg(...)
     if Config.ParryDebug then print("[AutoParry]", ...) end
+end
+
+-- Player:GetNetworkPing() is the current round-trip latency in seconds.
+-- Smooth it so one bad sample cannot move a parry by a whole frame.
+local function GetPingCompMs()
+    local ok, ping = pcall(function() return LocalPlayer:GetNetworkPing() end)
+    if ok and type(ping) == "number" and ping >= 0 then
+        PingEwma = PingEwma and (PingEwma * 0.85 + ping * 0.15) or ping
+    end
+    if Config.AutoPingCompensation == false then
+        return tonumber(Config.PingComp) or 0
+    end
+    local estimated = (PingEwma or 0) * 500 -- half of RTT, in milliseconds
+    return math.clamp(estimated + (tonumber(Config.PingComp) or 0), 0, 250)
+end
+
+-- Prefer an explicit impact keyframe when the animation provides one.  Older
+-- moves do not expose markers, so the editable Parry Table delay remains the
+-- fallback and nothing breaks when a keyframe lookup fails.
+local ImpactKeyframes = { "Hit", "Damage", "Impact", "Strike", "Parry" }
+local function ResolveImpactTime(track, data)
+    for _, name in ipairs(ImpactKeyframes) do
+        local ok, t = pcall(track.GetTimeOfKeyframe, track, name)
+        if ok and type(t) == "number" and t > 0 then
+            return t
+        end
+    end
+    return data.delay
 end
 
 -- helpers
@@ -444,9 +473,10 @@ local function HandleSwing(track, model, data)
     if Config.FacingCheck and not IsFacingMe(model) then return end
 
     local speed = math.max(track.Speed, 0.05)
-    local untilParry = (data.delay - track.TimePosition) / speed
+    local impactTime = ResolveImpactTime(track, data)
+    local untilParry = (impactTime - track.TimePosition) / speed
     if untilParry < -0.15 then return end -- already past the window
-    untilParry = math.max(untilParry - Config.PingComp / 1000, 0)
+    untilParry = math.max(untilParry - GetPingCompMs() / 1000, 0)
 
     local fireAt = os.clock() + untilParry
     local feinted = false
@@ -454,7 +484,7 @@ local function HandleSwing(track, model, data)
     -- check every frame so a feint is caught the moment it starts
     while os.clock() < fireAt do
         if not ApAlive or not Config.AutoParry or not Config.Enabled then return end
-        if not track.IsPlaying or track.WeightTarget <= 0 then
+        if not track.IsPlaying or track.WeightTarget <= 0.01 or track.WeightCurrent <= 0.01 then
             feinted = true
             break
         end
@@ -564,6 +594,23 @@ task.spawn(function()
     table.insert(ApConns, live.ChildAdded:Connect(function(c)
         task.wait(0.2)
         hookChild(c)
+    end))
+end)
+
+-- The game exposes a local confirmation event when a block actually parries.
+-- Use it to clear the recovery gate immediately instead of waiting for an
+-- effect clone (which can be delayed or absent on low-detail clients).
+task.spawn(function()
+    local live = Workspace:WaitForChild("Live", 30)
+    local model = live and live:WaitForChild(LocalPlayer.Name, 10)
+    local events = model and model:FindFirstChild("CustomEvents")
+    local parried = events and events:FindFirstChild("Parried")
+    if not (parried and parried:IsA("BindableEvent")) then return end
+
+    table.insert(ApConns, parried.Event:Connect(function()
+        LastParry = 0
+        LastDodge = 0
+        dbg("parry confirmed by CustomEvents.Parried")
     end))
 end)
 
