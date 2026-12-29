@@ -432,6 +432,24 @@ local function IsAlive(model)
     return h ~= nil and h.Health > 0
 end
 
+local SlayerRanks = {
+    Mizunoto = true, Mizunoe = true, Kanoto = true, Kanoe = true,
+    Tsuchinoto = true, Tsuchinoe = true, Hinoto = true, Hinoe = true,
+    Kinoto = true, Kinoe = true,
+}
+
+local function IsDemonPlayer(player)
+    if not player then return false end
+    return not SlayerRanks[tostring(player:GetAttribute("RankLadderName") or "")]
+end
+
+local function IsOppositeTeam(model)
+    if not Config.OppositeTeamParry then return true end
+    local other = Players:GetPlayerFromCharacter(model)
+    if not other then return false end
+    return IsDemonPlayer(other) ~= IsDemonPlayer(LocalPlayer)
+end
+
 local function IsFacingMe(model)
     local a, b = MyRoot(), ModelRoot(model)
     if not (a and b) then return false end
@@ -679,6 +697,7 @@ local function consider(track, model)
 
     if model == LocalPlayer.Character then return end
     if Config.ParryPlayersOnly and not Players:GetPlayerFromCharacter(model) then return end
+    if not IsOppositeTeam(model) then return end
 
     local id = tostring(anim.AnimationId):match("%d+$")
     local data = id and ParryData[id]

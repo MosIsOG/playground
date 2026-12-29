@@ -35,6 +35,13 @@ ParryGroup:AddToggle("ParryPlayersOnly", {
     Callback = function(v) Config.ParryPlayersOnly = v QueueSave() end,
 })
 
+ParryGroup:AddToggle("OppositeTeamParry", {
+    Text = "Parry Opposite Team Only",
+    Default = Config.OppositeTeamParry,
+    Tooltip = "Only auto-parry players whose Slayer/Demon type differs from yours",
+    Callback = function(v) Config.OppositeTeamParry = v QueueSave() end,
+})
+
 ParryGroup:AddToggle("FacingCheck", {
     Text = "Attacker Must Face Me",
     Default = Config.FacingCheck,

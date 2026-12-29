@@ -62,6 +62,7 @@ local DefaultConfig = {
     ShowBars = true,
     ShowNPCs = true,
     ShowValues = true,
+    ESPThroughWalls = false,
     ShowWalkspeed = true,
     WalkspeedMultiplier = 1.0,
     MaxDistance = 1500,
@@ -80,6 +81,7 @@ local DefaultConfig = {
     FeintRadius = 15,
     FacingCheck = true,
     ParryPlayersOnly = true,
+    OppositeTeamParry = false,
     ParryMethod = "Key",     -- "Key" or "Remote"
     ParryKey = "F",
     ParryHold = 0.08,
@@ -357,6 +359,13 @@ MainGroup:AddToggle("ShowValues", {
     Callback = function(v) Config.ShowValues = v QueueSave() end,
 })
 
+MainGroup:AddToggle("ESPThroughWalls", {
+    Text = "ESP Through Walls",
+    Default = Config.ESPThroughWalls,
+    Tooltip = "Keep ESP visible through walls",
+    Callback = function(v) Config.ESPThroughWalls = v QueueSave() end,
+})
+
 MainGroup:AddToggle("ShowWalkspeed", {
     Text = "Enable Walkspeed Multiplier",
     Default = Config.ShowWalkspeed,
@@ -589,6 +598,7 @@ end
 local function ApplyStyle(entry)
     local sig = table.concat({
         Config.BarWidth, Config.BarHeight, Config.TextSize, Config.YOffset, Config.MaxDistance,
+        Config.ESPThroughWalls,
     }, "|")
     if entry.Style == sig then return end
     entry.Style = sig
@@ -600,6 +610,7 @@ local function ApplyStyle(entry)
     entry.Gui.Size = UDim2.fromOffset(totalW, 120)
     entry.Gui.StudsOffset = Vector3.new(0, Config.YOffset / 17, 0)
     entry.Gui.MaxDistance = Config.MaxDistance
+    entry.Gui.AlwaysOnTop = Config.ESPThroughWalls
 
     if entry.Name then
         entry.Name.Size = UDim2.fromOffset(totalW, 22)
