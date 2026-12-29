@@ -447,7 +447,19 @@ local Colors = {
     LF = Color3.fromRGB(237, 73, 103),
     PT = Color3.fromRGB(255, 218, 96),
     NPC = Color3.fromRGB(85, 223, 140),
+    Slayer = Color3.fromRGB(0, 220, 255),
+    Demon = Color3.fromRGB(220, 35, 45),
 }
+local SlayerRanks = {
+    Mizunoto = true, Mizunoe = true, Kanoto = true, Kanoe = true,
+    Tsuchinoto = true, Tsuchinoe = true, Hinoto = true, Hinoe = true,
+    Kinoto = true, Kinoe = true,
+}
+
+local function GetPlayerTeamName(player)
+    if not player then return "" end
+    return SlayerRanks[tostring(player:GetAttribute("RankLadderName") or "")] and "Slayer" or "Demon"
+end
 local AnimationSpeed = 0.15
 local GuiParent = (gethui and gethui()) or game:GetService("CoreGui")
 
@@ -688,7 +700,10 @@ local EspConn = RunService.RenderStepped:Connect(function()
                         entry.Name.Visible = Config.ShowNames
                         if Config.ShowNames then
                             local dn = player.DisplayName
-                            entry.Name.Text = (dn and dn ~= "" and dn) or player.Name
+                            local displayName = (dn and dn ~= "" and dn) or player.Name
+                            local teamName = GetPlayerTeamName(player)
+                            entry.Name.Text = displayName .. " | " .. teamName
+                            entry.Name.TextColor3 = teamName == "Slayer" and Colors.Slayer or Colors.Demon
                         end
                     end
 
