@@ -301,7 +301,7 @@ end
 local Window = Library:CreateWindow({
     Title = "Jitler Hub ESP",
     Center = true,
-    AutoShow = true,
+    AutoShow = false,
     TabPadding = 8,
     MenuFadeTime = 0.2,
 })
