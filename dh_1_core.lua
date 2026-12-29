@@ -598,7 +598,7 @@ end
 local function ApplyStyle(entry)
     local sig = table.concat({
         Config.BarWidth, Config.BarHeight, Config.TextSize, Config.YOffset, Config.MaxDistance,
-        Config.ESPThroughWalls,
+        tostring(Config.ESPThroughWalls),
     }, "|")
     if entry.Style == sig then return end
     entry.Style = sig
