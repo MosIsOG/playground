@@ -1341,8 +1341,6 @@ MenuGroup:AddButton({
 })
 
 -- ==================== THEME / SAVE MANAGER ====================
-Library:SetWatermark("Jitler Hub ESP")
-Library:SetWatermarkVisibility(true)
 
 ThemeManager:SetLibrary(Library)
 SaveManager:SetLibrary(Library)
