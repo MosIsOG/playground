@@ -64,6 +64,7 @@ local DefaultConfig = {
     ShowNPCs = true,
     ShowValues = true,
     ESPThroughWalls = false,
+    OverlayESP = false,
     Fullbright = false,
     FullbrightIntensity = 50,
     ShowWalkspeed = true,
@@ -394,6 +395,17 @@ MainGroup:AddToggle("ESPThroughWalls", {
     Callback = function(v) Config.ESPThroughWalls = v QueueSave() end,
 })
 
+MainGroup:AddToggle("OverlayESP", {
+    Text = "Overlay ESP",
+    Default = Config.OverlayESP,
+    Tooltip = "On: external desktop overlay (start external_esp.py). Off: built-in Drawing ESP.",
+    Callback = function(v)
+        Config.OverlayESP = v
+        if S.SetOverlayESP then S.SetOverlayESP(v) end
+        QueueSave()
+    end,
+})
+
 MainGroup:AddToggle("Fullbright", {
     Text = "Fullbright / Night Vision",
     Default = Config.Fullbright,
@@ -620,7 +632,7 @@ local EspConn = RunService.RenderStepped:Connect(function(dt)
     SetFullbright(Config.Fullbright)
     local myChar = LocalPlayer.Character
     local camera = Workspace.CurrentCamera
-    if not Config.Enabled or not DrawingAvailable or not myChar
+    if Config.OverlayESP or not Config.Enabled or not DrawingAvailable or not myChar
         or not myChar:FindFirstChild("HumanoidRootPart") then
         ClearESP()
         return
@@ -716,6 +728,12 @@ local EspConn = RunService.RenderStepped:Connect(function(dt)
     end
 end)
 table.insert(Connections, EspConn)
+table.insert(Connections, {
+    Disconnect = function()
+        S.OverlayUnloaded = true
+        if getgenv().__DHExternalESPStop then getgenv().__DHExternalESPStop() end
+    end,
+})
 
 
 S.Config=Config; S.DefaultConfig=DefaultConfig; S.copyTable=copyTable
