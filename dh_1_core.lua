@@ -1,5 +1,5 @@
 -- Jitler Hub ESP (merged + fixed, v4)
--- Players = HP / LF / PT bars (Drawing overlay) + Walkspeed Multiplier
+-- Players = HP / LF / PT bars (BillboardGui) + Walkspeed Multiplier
 -- NPCs    = Green HP bar, no name
 -- Auto Parry / Dodge tab + Parry Table window (spreadsheet-style editor)
 -- Menu key: F4 (changeable in Config tab) | Parry Table key: F7
@@ -71,7 +71,6 @@ local DefaultConfig = {
     WalkspeedMultiplier = 1.0,
     MaxDistance = 1500,
     TextSize = 14,
-    ESPValueTextSize = 18,
     BarWidth = 160,
     BarHeight = 7,
     YOffset = 60,
@@ -399,7 +398,7 @@ MainGroup:AddToggle("ESPThroughWalls", {
 MainGroup:AddToggle("OverlayESP", {
     Text = "Overlay ESP",
     Default = Config.OverlayESP,
-    Tooltip = "On: external desktop overlay (start external_esp.py). Off: built-in Drawing ESP.",
+    Tooltip = "On: external desktop overlay (start external_esp.py). Off: built-in BillboardGui ESP.",
     Callback = function(v)
         Config.OverlayESP = v
         if S.SetOverlayESP then S.SetOverlayESP(v) end
@@ -483,13 +482,6 @@ MainGroup:AddSlider("TextSize", {
 
 local BarGroup = Tabs.Main:AddRightGroupbox("Bar Customization")
 
-BarGroup:AddSlider("ESPValueTextSize", {
-    Text = "Stat Number Size",
-    Default = Config.ESPValueTextSize,
-    Min = 12, Max = 28, Rounding = 0, Suffix = "px",
-    Callback = function(v) Config.ESPValueTextSize = v QueueSave() end,
-})
-
 BarGroup:AddSlider("BarWidth", {
     Text = "Bar Width",
     Default = Config.BarWidth,
@@ -511,7 +503,7 @@ BarGroup:AddSlider("YOffset", {
     Callback = function(v) Config.YOffset = v QueueSave() end,
 })
 
--- ==================== ESP SYSTEM (Drawing overlay) ====================
+-- ==================== ESP SYSTEM (BillboardGui) ====================
 local Colors = {
     HP = Color3.fromRGB(85, 223, 140),
     LF = Color3.fromRGB(237, 73, 103),
@@ -530,25 +522,15 @@ local function GetPlayerTeamName(player)
     if not player then return "" end
     return SlayerRanks[tostring(player:GetAttribute("RankLadderName") or "")] and "Slayer" or "Demon"
 end
--- Drawing objects use screen coordinates. GuiParent remains available to dh_3_ui.lua.
+local AnimationSpeed = 0.15
 local GuiParent = (gethui and gethui()) or game:GetService("CoreGui")
-local DrawingAPI = Drawing
-local DrawingAvailable = DrawingAPI and type(DrawingAPI.new) == "function"
-if not DrawingAvailable then
-    warn("[DH] Drawing library unavailable. ESP requires Drawing support.")
-end
-
-local function HideESP(entry)
-    for _, object in ipairs(entry.Objects) do
-        if object.Visible then object.Visible = false end
-    end
-end
 
 local function RemoveESP(model)
     local entry = ESP_Cache[model]
-    if not entry then return end
-    for _, object in ipairs(entry.Objects) do object:Remove() end
-    ESP_Cache[model] = nil
+    if entry then
+        if entry.Gui then entry.Gui:Destroy() end
+        ESP_Cache[model] = nil
+    end
 end
 
 local function ClearESP()
@@ -565,179 +547,249 @@ local function getBounds(stat)
     return minimum or 0, maximum or 100
 end
 
-local function NewDrawing(entry, kind, properties)
-    local object = DrawingAPI.new(kind)
-    table.insert(entry.Objects, object)
-    object.Visible = false
-    object.Transparency = 1
-    for property, value in pairs(properties) do object[property] = value end
-    return object
+local function createText(parent, text, size)
+    local label = Instance.new("TextLabel")
+    label.BackgroundTransparency = 1
+    label.Text = text
+    label.TextSize = size
+    label.Font = Enum.Font.GothamMedium
+    label.TextColor3 = Color3.new(1, 1, 1)
+    label.TextStrokeTransparency = 0.6
+    label.Parent = parent
+    return label
 end
 
-local function NewText(entry, text, color, centered)
-    return NewDrawing(entry, "Text", {
-        Text = text, Color = color, Center = centered or false,
-        Outline = true, OutlineColor = Color3.new(0, 0, 0),
-        Font = 2, Size = Config.TextSize, ZIndex = 3,
+local function createRow(container, title, color, order)
+    local row = Instance.new("Frame")
+    row.BackgroundTransparency = 1
+    row.LayoutOrder = order
+    row.Visible = false
+    row.Parent = container
+
+    local label = createText(row, title, 12)
+    label.TextColor3 = color
+    label.Font = Enum.Font.GothamBold
+    label.TextXAlignment = Enum.TextXAlignment.Left
+
+    local track = Instance.new("Frame")
+    track.BackgroundTransparency = 1
+    track.BorderSizePixel = 0
+    track.ClipsDescendants = true
+    track.Parent = row
+
+    local fill = Instance.new("Frame")
+    fill.BackgroundColor3 = color
+    fill.BorderSizePixel = 0
+    fill.Size = UDim2.fromScale(0, 1)
+    fill.Parent = track
+
+    local corner = Instance.new("UICorner")
+    corner.CornerRadius = UDim.new(0, 2)
+    corner.Parent = fill
+
+    local gradient = Instance.new("UIGradient")
+    gradient.Rotation = 90
+    gradient.Color = ColorSequence.new({
+        ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 255, 255)),
+        ColorSequenceKeypoint.new(1, Color3.fromRGB(220, 220, 220)),
     })
-end
+    gradient.Parent = fill
 
-local function NewRow(entry, title, color)
-    return {
-        Entry = entry,
-        Label = NewText(entry, title, color),
-        Value = NewText(entry, "", Color3.new(1, 1, 1)),
-        Back = NewDrawing(entry, "Square", {
-            Filled = true, Color = Color3.fromRGB(20, 20, 24), ZIndex = 1,
-        }),
-        Fill = NewDrawing(entry, "Square", {
-            Filled = true, Color = color, ZIndex = 2,
-        }),
+    local value = createText(row, "", 12)
+    value.TextXAlignment = Enum.TextXAlignment.Right
+
+    local obj = {
+        Frame = row, Label = label, Track = track, Fill = fill, Value = value,
+        _pct = -1, _text = "", _tween = nil,
     }
+
+    function obj.Set(current, minimum, maximum)
+        local range = maximum - minimum
+        local pct = range > 0 and math.clamp((current - minimum) / range, 0, 1) or 0
+
+        if pct ~= obj._pct then
+            obj._pct = pct
+            if obj._tween then obj._tween:Cancel() end
+            obj._tween = TweenService:Create(
+                fill,
+                TweenInfo.new(AnimationSpeed, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+                { Size = UDim2.fromScale(pct, 1) }
+            )
+            obj._tween:Play()
+        end
+
+        local text = string.format("%.0f/%.0f", current, maximum)
+        if text ~= obj._text then
+            obj._text = text
+            value.Text = text
+        end
+    end
+
+    return obj
 end
 
 local function BuildESP(model, head, isNPC)
-    local entry = { Head = head, IsNPC = isNPC, Objects = {}, Rows = {}, Seen = true, Desired = {} }
-    -- Clean up partially allocated objects if the executor rejects a property.
-    local ok, err = pcall(function()
-        if not isNPC then entry.Name = NewText(entry, "", Color3.new(1, 1, 1), true) end
-        entry.Rows.HP = NewRow(entry, "HP", isNPC and Colors.NPC or Colors.HP)
-        if not isNPC then
-            entry.Rows.LF = NewRow(entry, "LF", Colors.LF)
-            entry.Rows.PT = NewRow(entry, "PT", Colors.PT)
-        end
-    end)
-    if not ok then
-        for _, object in ipairs(entry.Objects) do object:Remove() end
-        DrawingAvailable = false
-        warn("[DH] Drawing ESP initialization failed: " .. tostring(err))
-        return nil
+    local gui = Instance.new("BillboardGui")
+    gui.Name = "CombatDisplay"
+    gui.Adornee = head
+    gui.AlwaysOnTop = false
+    gui.LightInfluence = 0
+    gui.ResetOnSpawn = false
+    gui.Parent = GuiParent
+
+    local container = Instance.new("Frame")
+    container.Size = UDim2.fromScale(1, 1)
+    container.BackgroundTransparency = 1
+    container.Parent = gui
+
+    local layout = Instance.new("UIListLayout")
+    layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+    layout.VerticalAlignment = Enum.VerticalAlignment.Center
+    layout.SortOrder = Enum.SortOrder.LayoutOrder
+    layout.Padding = UDim.new(0, 4)
+    layout.Parent = container
+
+    local nameLabel
+    if not isNPC then
+        nameLabel = createText(container, "", Config.TextSize)
+        nameLabel.Font = Enum.Font.GothamBold
+        nameLabel.LayoutOrder = 0
     end
-    return entry
+
+    local rows = { HP = createRow(container, "HP", isNPC and Colors.NPC or Colors.HP, 1) }
+    if not isNPC then
+        rows.LF = createRow(container, "LF", Colors.LF, 2)
+        rows.PT = createRow(container, "PT", Colors.PT, 3)
+    end
+
+    return {
+        Model = model, Head = head, IsNPC = isNPC,
+        Gui = gui, Name = nameLabel, Rows = rows,
+        Seen = true, Style = "",
+    }
 end
 
-local function DrawRow(row, current, minimum, maximum, x, y, dt)
-    local span = maximum - minimum
-    local percent = span > 0 and math.clamp((current - minimum) / span, 0, 1) or 0
-    row.Percent = row.Percent and row.Percent + (percent - row.Percent) * (1 - math.exp(-dt / 0.15)) or percent
-    local width, height = Config.BarWidth, math.max(8, Config.BarHeight)
-    local valueSize = Config.ESPValueTextSize or 18
-    local labelSize = math.max(14, Config.TextSize)
-    local rowHeight = math.max(valueSize + 4, labelSize + 4, height + 8)
-    local barY = y + (rowHeight - height) / 2
-    row.Label.Position = Vector2.new(x + 8, y + (rowHeight - labelSize) / 2)
-    row.Label.Size = labelSize
-    row.Entry.Desired[row.Label] = true
-    row.Back.Position = Vector2.new(x + 37, barY)
-    row.Back.Size = Vector2.new(width, height)
-    row.Entry.Desired[row.Back] = true
-    row.Fill.Position = Vector2.new(x + 38, barY + 1)
-    row.Fill.Size = Vector2.new(math.max(0, (width - 2) * row.Percent), height - 2)
-    row.Entry.Desired[row.Fill] = row.Percent > 0
-    local valueText = string.format("%.0f / %.0f", current, maximum)
-    if row.Value.Text ~= valueText then row.Value.Text = valueText end
-    row.Value.Size = valueSize
-    row.Value.Position = Vector2.new(x + 37 + width + 10, y + (rowHeight - valueSize) / 2)
-    row.Entry.Desired[row.Value] = Config.ShowValues
-    return rowHeight + 4
+local function ApplyStyle(entry)
+    local sig = table.concat({
+        Config.BarWidth, Config.BarHeight, Config.TextSize, Config.YOffset, Config.MaxDistance,
+        tostring(Config.ESPThroughWalls),
+    }, "|")
+    if entry.Style == sig then return end
+    entry.Style = sig
+
+    local barW, barH = Config.BarWidth, Config.BarHeight
+    local rowH = math.max(16, barH + 4)
+    local totalW = 37 + barW + 5 + 53
+
+    entry.Gui.Size = UDim2.fromOffset(totalW, 120)
+    entry.Gui.StudsOffset = Vector3.new(0, Config.YOffset / 17, 0)
+    entry.Gui.MaxDistance = Config.MaxDistance
+    entry.Gui.AlwaysOnTop = Config.ESPThroughWalls
+
+    if entry.Name then
+        entry.Name.Size = UDim2.fromOffset(totalW, 22)
+        entry.Name.TextSize = Config.TextSize + 1
+    end
+
+    for _, r in pairs(entry.Rows) do
+        r.Frame.Size = UDim2.fromOffset(totalW, rowH)
+        r.Label.Position = UDim2.fromOffset(5, 0)
+        r.Label.Size = UDim2.fromOffset(25, rowH)
+        r.Label.TextSize = Config.TextSize - 2
+        r.Track.Position = UDim2.fromOffset(37, math.floor((rowH - barH) / 2))
+        r.Track.Size = UDim2.fromOffset(barW, barH)
+        r.Value.Position = UDim2.fromOffset(37 + barW + 5, 0)
+        r.Value.Size = UDim2.fromOffset(53, rowH)
+        r.Value.TextSize = Config.TextSize - 2
+    end
 end
 
-local EspConn = RunService.RenderStepped:Connect(function(dt)
+local EspConn = RunService.RenderStepped:Connect(function()
     SetFullbright(Config.Fullbright)
-    local myChar = LocalPlayer.Character
-    local camera = Workspace.CurrentCamera
-    if Config.OverlayESP or not Config.Enabled or not DrawingAvailable or not myChar
-        or not myChar:FindFirstChild("HumanoidRootPart") then
+    if Config.OverlayESP or not Config.Enabled then
         ClearESP()
         return
     end
-    if not camera then
-        for _, entry in pairs(ESP_Cache) do HideESP(entry) end
+
+    if not LiveFolder then
+        LiveFolder = Workspace:FindFirstChild("Live")
         return
     end
 
-    if not LiveFolder or not LiveFolder.Parent then LiveFolder = Workspace:FindFirstChild("Live") end
-    if not LiveFolder then ClearESP() return end
-    for _, entry in pairs(ESP_Cache) do
-        entry.Seen = false
-        table.clear(entry.Desired)
+    local myChar = LocalPlayer.Character
+    if not myChar or not myChar:FindFirstChild("HumanoidRootPart") then
+        ClearESP()
+        return
     end
-    local now = os.clock()
-    local cameraPosition = camera.CFrame.Position
-    local rayParams = RaycastParams.new()
-    rayParams.FilterType = Enum.RaycastFilterType.Exclude
-    -- Ignore local accessories and camera attachments when checking visibility.
-    rayParams.FilterDescendantsInstances = { LiveFolder, myChar, camera }
-    rayParams.IgnoreWater = true
+
+    local camera = Workspace.CurrentCamera
+    if not camera then return end
+
+    for _, entry in pairs(ESP_Cache) do entry.Seen = false end
 
     for _, folder in ipairs(LiveFolder:GetChildren()) do
         local model = folder:IsA("Model") and folder or folder:FindFirstChildWhichIsA("Model")
+
         if model and model ~= myChar then
             local head = model:FindFirstChild("Head")
             local humanoid = model:FindFirstChildOfClass("Humanoid")
             local player = Players:GetPlayerFromCharacter(model)
-            local isNPC = player == nil
-            if head and head:IsA("BasePart") and humanoid and humanoid.Health > 0
-                and (not isNPC or Config.ShowNPCs) then
+            local isNPC = not player
+
+            if isNPC and not Config.ShowNPCs then
+                RemoveESP(model)
+                continue
+            end
+
+            if head and humanoid then
                 local entry = ESP_Cache[model]
-                if entry and (entry.Head ~= head or entry.IsNPC ~= isNPC) then
+                if entry and (entry.Head ~= head or not entry.Gui.Parent) then
                     RemoveESP(model)
                     entry = nil
                 end
-                local distance = (cameraPosition - head.Position).Magnitude
-                local screen, onScreen = camera:WorldToViewportPoint(head.Position)
-                if not entry and onScreen and screen.Z > 0 and distance <= Config.MaxDistance then
+                if not entry then
                     entry = BuildESP(model, head, isNPC)
                     ESP_Cache[model] = entry
-                    if not DrawingAvailable then ClearESP() return end
                 end
-                if entry then
-                    entry.Seen = true
-                    if onScreen and screen.Z > 0 and distance <= Config.MaxDistance then
-                        -- Drawing always overlays walls. Raycasts implement the visibility toggle.
-                        if not Config.ESPThroughWalls and
-                            (entry.Camera ~= camera or now >= (entry.NextRaycast or 0)) then
-                            local hit = Workspace:Raycast(cameraPosition, head.Position - cameraPosition, rayParams)
-                            entry.Unobstructed = not hit or hit.Instance:IsDescendantOf(model)
-                            entry.Camera = camera
-                            entry.NextRaycast = now + 0.1
-                        elseif Config.ESPThroughWalls then
-                            entry.NextRaycast = 0
+                entry.Seen = true
+                ApplyStyle(entry)
+
+                local distance = (camera.CFrame.Position - head.Position).Magnitude
+                local inRange = distance <= Config.MaxDistance
+                entry.Gui.Enabled = inRange
+
+                if inRange then
+                    if entry.Name then
+                        entry.Name.Visible = Config.ShowNames
+                        if Config.ShowNames then
+                            local dn = player.DisplayName
+                            local displayName = (dn and dn ~= "" and dn) or player.Name
+                            local teamName = GetPlayerTeamName(player)
+                            entry.Name.Text = displayName .. " | " .. teamName
+                            entry.Name.TextColor3 = teamName == "Slayer" and Colors.Slayer or Colors.Demon
                         end
-                        if Config.ESPThroughWalls or entry.Unobstructed then
-                            local valueWidth = Config.ShowValues and math.max(90, (Config.ESPValueTextSize or 18) * 6.5) or 0
-                            local totalWidth = 37 + Config.BarWidth + 18 + valueWidth
-                            local nameSize = math.max(16, Config.TextSize + 2)
-                            if entry.Name and Config.ShowNames then
-                                local displayName = player.DisplayName ~= "" and player.DisplayName or player.Name
-                                entry.Name.Text = displayName .. " | " .. GetPlayerTeamName(player)
-                                entry.Name.Size = nameSize
-                                totalWidth = math.max(totalWidth, entry.Name.TextBounds.X + 20)
-                            end
-                            local x = screen.X - totalWidth / 2
-                            local y = screen.Y - Config.YOffset
-                            if entry.Name and Config.ShowNames then
-                                local team = GetPlayerTeamName(player)
-                                entry.Name.Text = (player.DisplayName ~= "" and player.DisplayName or player.Name)
-                                    .. " | " .. team
-                                entry.Name.Color = Colors[team]
-                                entry.Name.Size = nameSize
-                                entry.Name.Position = Vector2.new(screen.X, y)
-                                entry.Desired[entry.Name] = true
-                                y = y + nameSize + 8
-                            end
-                            if Config.ShowBars then
-                                y = y + DrawRow(entry.Rows.HP, humanoid.Health, 0, humanoid.MaxHealth, x, y, dt)
-                                if not isNPC then
-                                    for _, pair in ipairs({ { "Lifeforce", "LF" }, { "Posture", "PT" } }) do
-                                        local stat = folder:FindFirstChild(pair[1]) or model:FindFirstChild(pair[1])
-                                        if stat and (stat:IsA("NumberValue") or stat:IsA("IntValue")
-                                            or stat:IsA("DoubleConstrainedValue") or stat:IsA("IntConstrainedValue")) then
-                                            local minimum, maximum = getBounds(stat)
-                                            y = y + DrawRow(entry.Rows[pair[2]], stat.Value, minimum, maximum, x, y, dt)
-                                        end
-                                    end
-                                end
+                    end
+
+                    local hp = entry.Rows.HP
+                    hp.Frame.Visible = Config.ShowBars
+                    hp.Value.Visible = Config.ShowValues
+                    hp.Set(humanoid.Health, 0, humanoid.MaxHealth)
+
+                    if not isNPC then
+                        for statName, key in pairs({ Lifeforce = "LF", Posture = "PT" }) do
+                            local row = entry.Rows[key]
+                            local stat = folder:FindFirstChild(statName) or model:FindFirstChild(statName)
+                            local valid = stat and (
+                                stat:IsA("NumberValue") or stat:IsA("IntValue")
+                                or stat:IsA("DoubleConstrainedValue") or stat:IsA("IntConstrainedValue")
+                            )
+                            if valid and Config.ShowBars then
+                                local mn, mx = getBounds(stat)
+                                row.Frame.Visible = true
+                                row.Value.Visible = Config.ShowValues
+                                row.Set(stat.Value, mn, mx)
+                            else
+                                row.Frame.Visible = false
                             end
                         end
                     end
@@ -745,15 +797,10 @@ local EspConn = RunService.RenderStepped:Connect(function(dt)
             end
         end
     end
+
     for model, entry in pairs(ESP_Cache) do
-        if not entry.Seen then
+        if not entry.Seen or not model or not model.Parent then
             RemoveESP(model)
-        else
-            -- Commit visibility once after updating positions and text.
-            for _, object in ipairs(entry.Objects) do
-                local visible = entry.Desired[object] == true
-                if object.Visible ~= visible then object.Visible = visible end
-            end
         end
     end
 end)
