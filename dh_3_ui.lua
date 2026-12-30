@@ -1611,6 +1611,10 @@ Library:OnUnload(function()
     -- 5. clear all ESP billboards
     pcall(ClearESP)
 
+    pcall(function()
+        if S.SetFullbright then S.SetFullbright(false) end
+    end)
+
     -- 6. wipe shared global — re-injection starts completely fresh
     getgenv().__DH = nil
 end)

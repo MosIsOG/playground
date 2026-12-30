@@ -48,6 +48,7 @@ local Workspace = game:GetService("Workspace")
 local HttpService = game:GetService("HttpService")
 local TeleportService = game:GetService("TeleportService")
 local TweenService = game:GetService("TweenService")
+local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local VirtualInputManager = game:GetService("VirtualInputManager")
 local UserInputService = game:GetService("UserInputService")
@@ -63,6 +64,7 @@ local DefaultConfig = {
     ShowNPCs = true,
     ShowValues = true,
     ESPThroughWalls = false,
+    Fullbright = false,
     ShowWalkspeed = true,
     WalkspeedMultiplier = 1.0,
     MaxDistance = 1500,
@@ -117,6 +119,29 @@ local ConfigFile = "configs.json"
 local ESP_Cache = {}
 local LiveFolder = Workspace:FindFirstChild("Live")
 local Connections = {}
+local fullbrightApplied = false
+local originalLighting
+
+local function SetFullbright(enabled)
+    if enabled and not fullbrightApplied then
+        originalLighting = { Ambient = Lighting.Ambient, OutdoorAmbient = Lighting.OutdoorAmbient,
+            Brightness = Lighting.Brightness, ClockTime = Lighting.ClockTime,
+            FogEnd = Lighting.FogEnd, GlobalShadows = Lighting.GlobalShadows }
+        fullbrightApplied = true
+    elseif not enabled and fullbrightApplied then
+        for property, value in pairs(originalLighting) do Lighting[property] = value end
+        originalLighting, fullbrightApplied = nil, false
+        return
+    end
+    if enabled then
+        Lighting.Ambient = Color3.new(1, 1, 1)
+        Lighting.OutdoorAmbient = Color3.new(1, 1, 1)
+        Lighting.Brightness = 3
+        Lighting.ClockTime = 14
+        Lighting.FogEnd = 100000
+        Lighting.GlobalShadows = false
+    end
+end
 
 -- ==================== CONFIG SAVE / LOAD ====================
 local function SaveConfigs()
@@ -365,6 +390,17 @@ MainGroup:AddToggle("ESPThroughWalls", {
     Default = Config.ESPThroughWalls,
     Tooltip = "Keep ESP visible through walls",
     Callback = function(v) Config.ESPThroughWalls = v QueueSave() end,
+})
+
+MainGroup:AddToggle("Fullbright", {
+    Text = "Fullbright / Night Vision",
+    Default = Config.Fullbright,
+    Tooltip = "Brighten the game and remove darkness and fog",
+    Callback = function(v)
+        Config.Fullbright = v
+        SetFullbright(v)
+        QueueSave()
+    end,
 })
 
 MainGroup:AddToggle("ShowWalkspeed", {
@@ -644,6 +680,7 @@ local function ApplyStyle(entry)
 end
 
 local EspConn = RunService.RenderStepped:Connect(function()
+    SetFullbright(Config.Fullbright)
     if not Config.Enabled then
         ClearESP()
         return
@@ -756,5 +793,6 @@ S.ReplicatedStorage=ReplicatedStorage; S.TeleportService=TeleportService
 S.HttpService=HttpService; S.VirtualInputManager=VirtualInputManager; S.LocalPlayer=LocalPlayer
 S.GetHumanoid=GetHumanoid; S.StartWalkspeed=StartWalkspeed; S.StopWalkspeed=StopWalkspeed
 S.ClearESP=ClearESP; S.RemoveESP=RemoveESP
+S.SetFullbright=SetFullbright
 S.fetchServers=fetchServers
 print('[DH] Core loaded')
