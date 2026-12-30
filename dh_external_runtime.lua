@@ -1,6 +1,7 @@
 -- Headless runtime for dh_external_app.py. No Linoria or in-game GUI.
 local S = getgenv().__DH
 S.ExternalOnly = true
+S.RuntimeVersion = 2
 local Players = game:GetService("Players")
 local LocalPlayer = Players.LocalPlayer
 local Workspace = game:GetService("Workspace")
@@ -81,7 +82,6 @@ for key,value in pairs(Configs[S.CurrentConfig]) do
 end
 Config.OverlayESP = true
 local desiredEnabled = Config.Enabled
-Config.Enabled = false -- Features wait for the renderer's live acknowledgement.
 local function SaveConfigs()
     local snapshot = copyTable(Config)
     snapshot.Enabled = desiredEnabled
@@ -439,13 +439,14 @@ S.SettingsSchema = {
     WalkspeedMode={values={"Direct","Velocity","Auto"}},
 }
 local function refreshFeatures()
-    Config.Enabled = S.RendererConnected == true and desiredEnabled
+    Config.Enabled = desiredEnabled
     Config.OverlayESP = true
     if Config.Enabled and Config.ShowWalkspeed then StartWalkspeed() else StopWalkspeed(true) end
     SetFullbright(Config.Enabled and Config.Fullbright)
 end
 S.SetRendererConnected = function(value)
-    if S.RendererConnected ~= value then S.RendererConnected = value refreshFeatures() end
+    -- Rendering status must never cancel pending parries or restart movement.
+    S.RendererConnected = value == true
 end
 S.DesktopConfig = function()
     local c = copyTable(Config)
@@ -472,6 +473,7 @@ end
 table.insert(Connections, RunService.Heartbeat:Connect(function()
     SetFullbright(Config.Enabled and Config.Fullbright)
 end))
+refreshFeatures()
 S.Unload = function()
     Config.Enabled = false
     pcall(SaveConfigs)

@@ -4,7 +4,11 @@ local env = getgenv()
 local token = {}
 env.__DHExternalAutoToken = token
 local old = env.__DH
-if old and old.ExternalOnly and old.ParryData and old.StopDesktopSettings then return end
+local function ready(runtime)
+    return runtime and runtime.ExternalOnly and (runtime.RuntimeVersion or 0) >= 2
+        and runtime.ParryData and runtime.StopDesktopSettings
+end
+if ready(old) then return end
 if old and old.Library then
     pcall(function() old.Library:Unload() end)
 elseif old and old.Unload then
@@ -15,7 +19,7 @@ task.spawn(function()
     local lastError
     while env.__DHExternalAutoToken == token do
         local active = env.__DH
-        if active and active.ExternalOnly and active.ParryData and active.StopDesktopSettings then return end
+        if ready(active) then return end
         local ok, err = pcall(function()
             local source
             if readfile then
@@ -35,8 +39,7 @@ task.spawn(function()
             if env.__DHExternalAutoToken ~= token then return end
             fn()
         end)
-        if ok and env.__DH and env.__DH.ExternalOnly
-            and env.__DH.ParryData and env.__DH.StopDesktopSettings then return end
+        if ok and ready(env.__DH) then return end
         if not ok and tostring(err) ~= lastError then
             lastError = tostring(err)
             warn("[DH External] Waiting for the desktop app: " .. lastError)
