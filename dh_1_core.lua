@@ -71,6 +71,7 @@ local DefaultConfig = {
     WalkspeedMultiplier = 1.0,
     MaxDistance = 1500,
     TextSize = 14,
+    ESPValueTextSize = 18,
     BarWidth = 160,
     BarHeight = 7,
     YOffset = 60,
@@ -482,6 +483,13 @@ MainGroup:AddSlider("TextSize", {
 
 local BarGroup = Tabs.Main:AddRightGroupbox("Bar Customization")
 
+BarGroup:AddSlider("ESPValueTextSize", {
+    Text = "Stat Number Size",
+    Default = Config.ESPValueTextSize,
+    Min = 12, Max = 28, Rounding = 0, Suffix = "px",
+    Callback = function(v) Config.ESPValueTextSize = v QueueSave() end,
+})
+
 BarGroup:AddSlider("BarWidth", {
     Text = "Bar Width",
     Default = Config.BarWidth,
@@ -531,7 +539,9 @@ if not DrawingAvailable then
 end
 
 local function HideESP(entry)
-    for _, object in ipairs(entry.Objects) do object.Visible = false end
+    for _, object in ipairs(entry.Objects) do
+        if object.Visible then object.Visible = false end
+    end
 end
 
 local function RemoveESP(model)
@@ -574,6 +584,7 @@ end
 
 local function NewRow(entry, title, color)
     return {
+        Entry = entry,
         Label = NewText(entry, title, color),
         Value = NewText(entry, "", Color3.new(1, 1, 1)),
         Back = NewDrawing(entry, "Square", {
@@ -586,9 +597,15 @@ local function NewRow(entry, title, color)
 end
 
 local function BuildESP(model, head, isNPC)
-    local entry = { Head = head, IsNPC = isNPC, Objects = {}, Rows = {}, Seen = true }
+    local entry = { Head = head, IsNPC = isNPC, Objects = {}, Rows = {}, Seen = true, Desired = {} }
     -- Clean up partially allocated objects if the executor rejects a property.
     local ok, err = pcall(function()
+        entry.Panel = NewDrawing(entry, "Square", {
+            Filled = true, Color = Color3.fromRGB(12, 15, 22), Transparency = 0.78, ZIndex = 0,
+        })
+        entry.Border = NewDrawing(entry, "Square", {
+            Filled = false, Color = Color3.fromRGB(55, 65, 80), Thickness = 1, ZIndex = 1,
+        })
         if not isNPC then entry.Name = NewText(entry, "", Color3.new(1, 1, 1), true) end
         entry.Rows.HP = NewRow(entry, "HP", isNPC and Colors.NPC or Colors.HP)
         if not isNPC then
@@ -609,22 +626,25 @@ local function DrawRow(row, current, minimum, maximum, x, y, dt)
     local span = maximum - minimum
     local percent = span > 0 and math.clamp((current - minimum) / span, 0, 1) or 0
     row.Percent = row.Percent and row.Percent + (percent - row.Percent) * (1 - math.exp(-dt / 0.15)) or percent
-    local width, height = Config.BarWidth, Config.BarHeight
-    local rowHeight = math.max(Config.TextSize + 2, height + 4)
+    local width, height = Config.BarWidth, math.max(8, Config.BarHeight)
+    local valueSize = Config.ESPValueTextSize or 18
+    local labelSize = math.max(14, Config.TextSize)
+    local rowHeight = math.max(valueSize + 4, labelSize + 4, height + 8)
     local barY = y + (rowHeight - height) / 2
-    row.Label.Position = Vector2.new(x + 5, y)
-    row.Label.Size = math.max(8, Config.TextSize - 2)
-    row.Label.Visible = true
+    row.Label.Position = Vector2.new(x + 8, y + (rowHeight - labelSize) / 2)
+    row.Label.Size = labelSize
+    row.Entry.Desired[row.Label] = true
     row.Back.Position = Vector2.new(x + 37, barY)
     row.Back.Size = Vector2.new(width, height)
-    row.Back.Visible = true
-    row.Fill.Position = row.Back.Position
-    row.Fill.Size = Vector2.new(width * row.Percent, height)
-    row.Fill.Visible = row.Percent > 0
-    row.Value.Text = string.format("%.0f/%.0f", current, maximum)
-    row.Value.Size = math.max(8, Config.TextSize - 2)
-    row.Value.Position = Vector2.new(x + 37 + width + 5, y)
-    row.Value.Visible = Config.ShowValues
+    row.Entry.Desired[row.Back] = true
+    row.Fill.Position = Vector2.new(x + 38, barY + 1)
+    row.Fill.Size = Vector2.new(math.max(0, (width - 2) * row.Percent), height - 2)
+    row.Entry.Desired[row.Fill] = row.Percent > 0
+    local valueText = string.format("%.0f / %.0f", current, maximum)
+    if row.Value.Text ~= valueText then row.Value.Text = valueText end
+    row.Value.Size = valueSize
+    row.Value.Position = Vector2.new(x + 37 + width + 10, y + (rowHeight - valueSize) / 2)
+    row.Entry.Desired[row.Value] = Config.ShowValues
     return rowHeight + 4
 end
 
@@ -646,14 +666,14 @@ local EspConn = RunService.RenderStepped:Connect(function(dt)
     if not LiveFolder then ClearESP() return end
     for _, entry in pairs(ESP_Cache) do
         entry.Seen = false
-        HideESP(entry)
+        table.clear(entry.Desired)
     end
     local now = os.clock()
     local cameraPosition = camera.CFrame.Position
     local rayParams = RaycastParams.new()
     rayParams.FilterType = Enum.RaycastFilterType.Exclude
     -- Ignore local accessories and camera attachments when checking visibility.
-    rayParams.FilterDescendantsInstances = { myChar, camera }
+    rayParams.FilterDescendantsInstances = { LiveFolder, myChar, camera }
     rayParams.IgnoreWater = true
 
     for _, folder in ipairs(LiveFolder:GetChildren()) do
@@ -691,18 +711,27 @@ local EspConn = RunService.RenderStepped:Connect(function(dt)
                             entry.NextRaycast = 0
                         end
                         if Config.ESPThroughWalls or entry.Unobstructed then
-                            local totalWidth = 37 + Config.BarWidth + 5 + 53
+                            local valueWidth = Config.ShowValues and math.max(90, (Config.ESPValueTextSize or 18) * 6.5) or 0
+                            local totalWidth = 37 + Config.BarWidth + 18 + valueWidth
+                            local nameSize = math.max(16, Config.TextSize + 2)
+                            if entry.Name and Config.ShowNames then
+                                local displayName = player.DisplayName ~= "" and player.DisplayName or player.Name
+                                entry.Name.Text = displayName .. " | " .. GetPlayerTeamName(player)
+                                entry.Name.Size = nameSize
+                                totalWidth = math.max(totalWidth, entry.Name.TextBounds.X + 20)
+                            end
                             local x = screen.X - totalWidth / 2
                             local y = screen.Y - Config.YOffset
+                            local panelTop = y - 8
                             if entry.Name and Config.ShowNames then
                                 local team = GetPlayerTeamName(player)
                                 entry.Name.Text = (player.DisplayName ~= "" and player.DisplayName or player.Name)
                                     .. " | " .. team
                                 entry.Name.Color = Colors[team]
-                                entry.Name.Size = Config.TextSize + 1
+                                entry.Name.Size = nameSize
                                 entry.Name.Position = Vector2.new(screen.X, y)
-                                entry.Name.Visible = true
-                                y = y + Config.TextSize + 7
+                                entry.Desired[entry.Name] = true
+                                y = y + nameSize + 8
                             end
                             if Config.ShowBars then
                                 y = y + DrawRow(entry.Rows.HP, humanoid.Health, 0, humanoid.MaxHealth, x, y, dt)
@@ -717,6 +746,14 @@ local EspConn = RunService.RenderStepped:Connect(function(dt)
                                     end
                                 end
                             end
+                            if y > panelTop + 8 then
+                                entry.Panel.Position = Vector2.new(x, panelTop)
+                                entry.Panel.Size = Vector2.new(totalWidth, y - panelTop + 4)
+                                entry.Border.Position = entry.Panel.Position
+                                entry.Border.Size = entry.Panel.Size
+                                entry.Desired[entry.Panel] = true
+                                entry.Desired[entry.Border] = true
+                            end
                         end
                     end
                 end
@@ -724,7 +761,15 @@ local EspConn = RunService.RenderStepped:Connect(function(dt)
         end
     end
     for model, entry in pairs(ESP_Cache) do
-        if not entry.Seen then RemoveESP(model) end
+        if not entry.Seen then
+            RemoveESP(model)
+        else
+            -- Commit visibility once after updating positions and text.
+            for _, object in ipairs(entry.Objects) do
+                local visible = entry.Desired[object] == true
+                if object.Visible ~= visible then object.Visible = visible end
+            end
+        end
     end
 end)
 table.insert(Connections, EspConn)
