@@ -1,6 +1,21 @@
 -- Run after the hub. The desktop app installs this file into Wave Workspace.
-local S = getgenv().__DH
-assert(S and S.Config and S.ParryData, "Load the game runtime first")
+local env = getgenv()
+local S = env.__DH
+if not (S and S.Config and S.ParryData) then
+    -- Older desktop shortcuts may invoke this module before the game runtime.
+    -- The external launcher starts this module again in the correct order.
+    local source
+    if readfile then
+        local ok, content = pcall(readfile, "MissionHunterESP/external/dh_autoexecute.lua")
+        if ok then source = content end
+    end
+    source = source or game:HttpGet("https://raw.githubusercontent.com/MosIsOG/playground/main/dh_autoexecute.lua")
+    if source:sub(1,3) == "\239\187\191" then source = source:sub(4) end
+    local fn, err = loadstring(source, "dh_autoexecute.lua")
+    assert(fn, err)
+    fn()
+    return
+end
 if S.StopDesktopSettings then S.StopDesktopSettings() end
 local Http = game:GetService("HttpService")
 local player = game:GetService("Players").LocalPlayer
