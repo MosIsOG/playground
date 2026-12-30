@@ -40,6 +40,7 @@ pcall(function()
     end
 end)
 local hotkey = Input.InputBegan:Connect(function(input, processed)
+    if env.__DH and env.__DH.ExternalOnly then return end
     if not processed and not Input:GetFocusedTextBox() and input.KeyCode == Enum.KeyCode.F6 then
         local main = env.__DH
         if main and main.SetOverlayESP and main.Toggles.OverlayESP then
@@ -87,7 +88,8 @@ task.spawn(function()
         local entities = {}
         local config = env.__DH and env.__DH.Config or options
         local viewport = camera and camera.ViewportSize
-        if enabled and config.Enabled ~= false and camera and character and live then
+        local externalOnly = env.__DH and env.__DH.ExternalOnly
+        if enabled and (externalOnly or config.Enabled ~= false) and camera and character and live then
             local params = RaycastParams.new()
             params.FilterType = Enum.RaycastFilterType.Exclude
             params.FilterDescendantsInstances = {character, camera}
@@ -130,13 +132,28 @@ task.spawn(function()
             end
         end
         if viewport and viewport.X > 0 and viewport.Y > 0 then
-            pcall(sendRequest, {
+            local sent, response = pcall(sendRequest, {
                 Url = connection.url, Method = "POST",
                 Headers = {["Content-Type"]="application/json", Authorization="Bearer " .. connection.token},
                 Body = HttpService:JSONEncode({
                     width=viewport.X, height=viewport.Y, pid=tonumber(pid), entities=entities,
+                    style={
+                        showNames=config.ShowNames ~= false, showBars=config.ShowBars ~= false,
+                        showValues=config.ShowValues ~= false, barWidth=config.BarWidth or 160,
+                        barHeight=config.BarHeight or 7, textSize=config.TextSize or 14,
+                    },
                 }),
             })
+            local main = env.__DH
+            local connected = sent and response and tonumber(response.StatusCode) == 204
+            if main and main.SetRendererConnected then main.SetRendererConnected(connected == true) end
+            if not connected then
+                pcall(function()
+                    local updated = HttpService:JSONDecode(readfile("MissionHunterESP/external_esp_connection.json"))
+                    if updated.url:match("^http://127%.0%.0%.1:%d+/snapshot$") then connection = updated end
+                end)
+                task.wait(0.5)
+            end
         end
         -- Include HTTP time in the frame budget. Never queue overlapping requests.
         repeat RunService.Heartbeat:Wait() until not running or os.clock() - frameStarted >= sendInterval
