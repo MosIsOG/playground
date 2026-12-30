@@ -600,12 +600,6 @@ local function BuildESP(model, head, isNPC)
     local entry = { Head = head, IsNPC = isNPC, Objects = {}, Rows = {}, Seen = true, Desired = {} }
     -- Clean up partially allocated objects if the executor rejects a property.
     local ok, err = pcall(function()
-        entry.Panel = NewDrawing(entry, "Square", {
-            Filled = true, Color = Color3.fromRGB(12, 15, 22), Transparency = 0.78, ZIndex = 0,
-        })
-        entry.Border = NewDrawing(entry, "Square", {
-            Filled = false, Color = Color3.fromRGB(55, 65, 80), Thickness = 1, ZIndex = 1,
-        })
         if not isNPC then entry.Name = NewText(entry, "", Color3.new(1, 1, 1), true) end
         entry.Rows.HP = NewRow(entry, "HP", isNPC and Colors.NPC or Colors.HP)
         if not isNPC then
@@ -722,7 +716,6 @@ local EspConn = RunService.RenderStepped:Connect(function(dt)
                             end
                             local x = screen.X - totalWidth / 2
                             local y = screen.Y - Config.YOffset
-                            local panelTop = y - 8
                             if entry.Name and Config.ShowNames then
                                 local team = GetPlayerTeamName(player)
                                 entry.Name.Text = (player.DisplayName ~= "" and player.DisplayName or player.Name)
@@ -745,14 +738,6 @@ local EspConn = RunService.RenderStepped:Connect(function(dt)
                                         end
                                     end
                                 end
-                            end
-                            if y > panelTop + 8 then
-                                entry.Panel.Position = Vector2.new(x, panelTop)
-                                entry.Panel.Size = Vector2.new(totalWidth, y - panelTop + 4)
-                                entry.Border.Position = entry.Panel.Position
-                                entry.Border.Size = entry.Panel.Size
-                                entry.Desired[entry.Panel] = true
-                                entry.Desired[entry.Border] = true
                             end
                         end
                     end
