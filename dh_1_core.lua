@@ -65,6 +65,7 @@ local DefaultConfig = {
     ShowValues = true,
     ESPThroughWalls = false,
     Fullbright = false,
+    FullbrightIntensity = 50,
     ShowWalkspeed = true,
     WalkspeedMultiplier = 1.0,
     MaxDistance = 1500,
@@ -134,11 +135,12 @@ local function SetFullbright(enabled)
         return
     end
     if enabled then
-        Lighting.Ambient = Color3.new(1, 1, 1)
-        Lighting.OutdoorAmbient = Color3.new(1, 1, 1)
-        Lighting.Brightness = 3
-        Lighting.ClockTime = 14
-        Lighting.FogEnd = 100000
+        local alpha = math.clamp((tonumber(Config.FullbrightIntensity) or 50) / 100, 0, 1)
+        Lighting.Ambient = originalLighting.Ambient:Lerp(Color3.new(1, 1, 1), alpha)
+        Lighting.OutdoorAmbient = originalLighting.OutdoorAmbient:Lerp(Color3.new(1, 1, 1), alpha)
+        Lighting.Brightness = originalLighting.Brightness + (3 - originalLighting.Brightness) * alpha
+        Lighting.ClockTime = originalLighting.ClockTime + (14 - originalLighting.ClockTime) * alpha
+        Lighting.FogEnd = originalLighting.FogEnd + (100000 - originalLighting.FogEnd) * alpha
         Lighting.GlobalShadows = false
     end
 end
@@ -399,6 +401,17 @@ MainGroup:AddToggle("Fullbright", {
     Callback = function(v)
         Config.Fullbright = v
         SetFullbright(v)
+        QueueSave()
+    end,
+})
+
+MainGroup:AddSlider("FullbrightIntensity", {
+    Text = "Fullbright Intensity",
+    Default = Config.FullbrightIntensity,
+    Min = 0, Max = 100, Rounding = 0, Suffix = "%",
+    Callback = function(v)
+        Config.FullbrightIntensity = v
+        if Config.Fullbright then SetFullbright(true) end
         QueueSave()
     end,
 })
