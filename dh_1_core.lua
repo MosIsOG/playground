@@ -94,6 +94,7 @@ local DefaultConfig = {
     DodgeTime = 0.35,
 
     EffectParry = true,
+    TemariProjectileParry = true,
     EffectRange = 35,  -- max studs from player for an effect to be considered targeting us
     PostParryDodge = false,  -- dodge incoming attacks during the 0.5s failed-parry recovery window
 

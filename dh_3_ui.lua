@@ -97,6 +97,13 @@ ParryGroup:AddToggle("EffectParry", {
     Callback = function(v) Config.EffectParry = v QueueSave() end,
 })
 
+ParryGroup:AddToggle("TemariProjectileParry", {
+    Text = "Temari Projectile Prediction",
+    Default = Config.TemariProjectileParry,
+    Tooltip = "Within 5 studs use animations. Farther away predict incoming Temari projectile arrival.",
+    Callback = function(v) Config.TemariProjectileParry = v QueueSave() end,
+})
+
 ParryGroup:AddToggle("PostParryDodge", {
     Text = "Post-Parry Dodge Fallback",
     Default = Config.PostParryDodge,

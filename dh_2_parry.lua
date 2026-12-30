@@ -190,6 +190,7 @@ end
 -- like any animation entry. Registered here so LoadOverrides() can apply saved tweaks.
 RegisterAnim("Effect", "Puppet",      "effect:Puppet",    0, 7,  "parry")
 RegisterAnim("Effect", "Temari Ball", "effect:TemariBall", 0, 7,  "parry")
+RegisterAnim("Projectile", "Temari Projectiles", "projectile:Temari", 0, 7, "parry")
 RegisterAnim("Effect", "WindBDA",     "effect:WindBDA",    0, 250, "dodge")
 
 -- Tool-based moves.  These skills are removed from the attacker's Backpack
@@ -689,6 +690,15 @@ local function HandleProximity(track, model, data)
 end
 
 -- DETECTION: look at a track and decide if it's one we care about
+local TemariRangedAnimationIds = {
+    ["90012386860338"] = true, -- Play Ball
+    ["88592438513905"] = true, -- Sixfold Temari
+    ["91385431699352"] = true, -- Temari Barrage
+}
+for _, animation in pairs(ParryStyles["Hiasobi Temari"].anims) do
+    TemariRangedAnimationIds[tostring(type(animation) == "table" and animation.id or animation)] = true
+end
+
 local function consider(track, model)
     if Handled[track] then return end
     local anim = track.Animation
@@ -700,6 +710,8 @@ local function consider(track, model)
     if not IsOppositeTeam(model) then return end
 
     local id = tostring(anim.AnimationId):match("%d+$")
+    if Config.TemariProjectileParry and TemariRangedAnimationIds[id]
+        and (Distance(model) or math.huge) > 5 then return end
     local data = id and ParryData[id]
 
     -- Some SkillTree moves play embedded/anonymous animations.  Their
@@ -1011,6 +1023,125 @@ task.spawn(function()
     if not thrown then return end
     table.insert(ApConns, thrown.ChildAdded:Connect(function(child)
         task.defer(function() if child.Parent then TryBiwaEffect(child) end end)
+    end))
+end)
+
+-- ==================== PLAYER TEMARI PROJECTILES ====================
+-- clientProjectile is a lagged visual copy, deliberately excluded.
+-- BallNew and TemariSpikeVolley are moved by scripts/tweens, so estimate
+-- velocity from successive positions instead of AssemblyLinearVelocity.
+local function TemariArrival(relative, velocity, radius)
+    local speedSquared = velocity:Dot(velocity)
+    local approach = -relative:Dot(velocity)
+    if speedSquared < 1 or approach <= 0 then return nil end
+    local distanceSquared = relative:Dot(relative)
+    if distanceSquared <= radius * radius then return 0 end
+    local discriminant = approach * approach - speedSquared * (distanceSquared - radius * radius)
+    if discriminant < 0 then return nil end
+    return (approach - math.sqrt(discriminant)) / speedSquared
+end
+
+task.spawn(function()
+    local thrown = Workspace:FindFirstChild("Thrown") or Workspace:WaitForChild("Thrown", 30)
+    if not thrown or not ApAlive then return end
+    local tracked = {}
+    local templates = ReplicatedStorage:FindFirstChild("Assets")
+    templates = templates and templates:FindFirstChild("LocalEffects")
+    templates = templates and templates:FindFirstChild("Hiasobi Temari")
+    local ballTemplate = templates and templates:FindFirstChild("BallNew")
+    local lastResponse = -math.huge
+
+    local function findOwner(part, infer)
+        for _, name in ipairs({"Owner", "Caster", "Character"}) do
+            local ref = part:FindFirstChild(name)
+            local value = ref and ref:IsA("ObjectValue") and ref.Value
+            if value then
+                if value:IsA("Player") then return value.Character end
+                if value:IsA("Model") then return value end
+            end
+        end
+        -- Only infer at spawn, close to a known Temari user's launch point.
+        if infer then
+            local best, bestDistance, secondDistance = nil, math.huge, math.huge
+            for _, player in ipairs(Players:GetPlayers()) do
+                local model = player.Character
+                local root = model and ModelRoot(model)
+                if root and model:GetAttribute("StyleBDA") == "Hiasobi Temari" then
+                    local distance = (root.Position - part.Position).Magnitude
+                    if distance < bestDistance then
+                        secondDistance, bestDistance, best = bestDistance, distance, model
+                    elseif distance < secondDistance then secondDistance = distance end
+                end
+            end
+            if best and bestDistance <= 12 and secondDistance - bestDistance >= 3 then return best end
+        end
+    end
+
+    local function watch(part, infer)
+        if not part:IsA("BasePart") or tracked[part] then return end
+        local name = part.Name
+        local matches = name == "Play Ball Projectile" or name == "Sixfold Temari Projectile"
+            or name == "TemariSpikeVolley"
+        if name == "BallNew" and ballTemplate and part:IsA("MeshPart")
+            and ballTemplate:IsA("MeshPart") then
+            matches = part.MeshId == ballTemplate.MeshId
+        end
+        if not matches then return end
+        tracked[part] = {
+            position = part.Position, at = os.clock(), born = os.clock(),
+            owner = findOwner(part, infer), fired = false,
+        }
+    end
+    for _, part in ipairs(thrown:GetChildren()) do watch(part, false) end
+    table.insert(ApConns, thrown.ChildAdded:Connect(function(part)
+        task.defer(function() if ApAlive and part.Parent then watch(part, true) end end)
+    end))
+    table.insert(ApConns, thrown.ChildRemoved:Connect(function(part) tracked[part] = nil end))
+    table.insert(ApConns, RunService.Heartbeat:Connect(function()
+        local now = os.clock()
+        local root = MyRoot()
+        local entry = ParryData["projectile:Temari"]
+        local nearest, nearestArrival
+        local incoming = {}
+        for part, state in pairs(tracked) do
+            if not part.Parent or now - state.born > 15 then
+                tracked[part] = nil
+            else
+                local position = part.Position
+                local dt = now - state.at
+                local step = position - state.position
+                state.position, state.at = position, now
+                if dt > 0 and dt < 0.15 and root and not state.fired
+                    and Config.Enabled and Config.AutoParry and Config.TemariProjectileParry
+                    and entry and entry.enabled and IsAlive(LocalPlayer.Character)
+                    and not part:GetAttribute("RayHit") and not part:GetAttribute("RayTerminated") then
+                    local owner = state.owner
+                    local ownerAllowed = owner ~= LocalPlayer.Character
+                        and (not Config.OppositeTeamParry or (owner and IsOppositeTeam(owner)))
+                    -- A nearby identified caster is handled by the animation path.
+                    local closeCaster = owner and (Distance(owner) or math.huge) <= 5
+                    if ownerAllowed and not closeCaster and step.Magnitude / dt < 2000 then
+                        local radius = math.clamp(tonumber(entry.distance) or 7, 1, 30)
+                        local relative = position - root.Position
+                        local velocity = step / dt - root.AssemblyLinearVelocity
+                        local eta = TemariArrival(relative, velocity, radius)
+                        local lead = math.max(0, GetPingCompMs() / 1000 + 0.045 - entry.delay)
+                        if eta and eta <= lead and (not nearestArrival or eta < nearestArrival) then
+                            nearest, nearestArrival = state, eta
+                        end
+                        if eta and eta <= lead then table.insert(incoming, state) end
+                    end
+                end
+            end
+        end
+        -- Group simultaneous balls into one input without queuing delayed tasks.
+        if nearest and now - lastResponse >= math.max(0.05, tonumber(Config.ParryCooldown) or 0.1) then
+            for _, state in ipairs(incoming) do state.fired = true end
+            lastResponse = now
+            dbg("Temari incoming:", nearest.owner and nearest.owner.Name or "unknown caster",
+                string.format("%.3fs", nearestArrival))
+            Respond(entry)
+        end
     end))
 end)
 
