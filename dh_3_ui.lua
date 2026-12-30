@@ -1392,6 +1392,16 @@ AFGroup:AddToggle("PayloadFarm", {
     end,
 })
 
+AFGroup:AddToggle("GourdFarm", {
+    Text = "Auto Gourd Training",
+    Default = Config.GourdFarm,
+    Tooltip = "Presses directional gourd prompts and completes the W mash phase",
+    Callback = function(v)
+        Config.GourdFarm = v
+        QueueSave()
+    end,
+})
+
 do
     local VIM       = game:GetService("VirtualInputManager")
     local mouseHeld = false
@@ -1513,6 +1523,66 @@ do
         end)
     end)
     table.insert(Connections, chaseConn)
+end
+
+-- ==================== GOURD TRAINING AUTOFARM ====================
+do
+    local VIM = game:GetService("VirtualInputManager")
+    local handledPrompts = setmetatable({}, { __mode = "k" })
+    local lastMash = 0
+    local keys = { W = Enum.KeyCode.W, A = Enum.KeyCode.A, S = Enum.KeyCode.S, D = Enum.KeyCode.D }
+
+    local function pressGourdKey(keyCode, hold)
+        VIM:SendKeyEvent(true, keyCode, false, game)
+        task.delay(hold or 0.035, function()
+            VIM:SendKeyEvent(false, keyCode, false, game)
+        end)
+    end
+
+    local gourdConn = RunService.Heartbeat:Connect(function()
+        if not Config.Enabled or not Config.GourdFarm then return end
+
+        local gui = LocalPlayer:FindFirstChildOfClass("PlayerGui")
+        local training = gui and gui:FindFirstChild("BreathTraining")
+        if not training or not training.Enabled then return end
+
+        local directions = {
+            training:FindFirstChild("Top"), training:FindFirstChild("Left"),
+            training:FindFirstChild("Bottom"), training:FindFirstChild("Right"),
+        }
+        local foundPrompt = false
+
+        for _, direction in ipairs(directions) do
+            if direction and direction.Visible then
+                for _, prompt in ipairs(direction:GetChildren()) do
+                    if prompt.Name == "Hit" and prompt:IsA("GuiObject") and not handledPrompts[prompt] then
+                        local label = prompt:FindFirstChild("TextLabel", true)
+                        local keyCode = label and keys[label.Text:upper()]
+                        if keyCode then
+                            foundPrompt = true
+                            local targetCenter = direction.AbsolutePosition + direction.AbsoluteSize / 2
+                            local promptCenter = prompt.AbsolutePosition + prompt.AbsoluteSize / 2
+                            local distance = (promptCenter - targetCenter).Magnitude
+                            if distance <= math.max(14, direction.AbsoluteSize.X * 0.08) then
+                                handledPrompts[prompt] = true
+                                pressGourdKey(keyCode)
+                            end
+                        end
+                    end
+                end
+            end
+        end
+
+        local mash = training:FindFirstChild("Mash")
+        if mash and mash.Visible and not foundPrompt then
+            local now = os.clock()
+            if now - lastMash >= 0.045 then
+                lastMash = now
+                pressGourdKey(Enum.KeyCode.W, 0.025)
+            end
+        end
+    end)
+    table.insert(Connections, gourdConn)
 end
 
 -- ==================== CLEANUP ====================

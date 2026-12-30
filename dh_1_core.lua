@@ -97,6 +97,7 @@ local DefaultConfig = {
     WalkspeedThreshold = 1.5,   -- Direct→Velocity crossover in Auto; also the safe Direct cap
 
     PayloadFarm = false,        -- auto-hold LMB to keep bar on marker in Payload Cart minigame
+    GourdFarm = false,          -- auto-complete Gourd Training
 }
 
 local function copyTable(t)
