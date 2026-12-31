@@ -226,11 +226,19 @@ end
 RegisterAnim("Skills", "Blood Barrage",       74209773625238, 0.28)
 RegisterAnim("Skills", "Blood Barrage Variant 1", 122649715590125, 0.28)
 RegisterAnim("Skills", "Blood Barrage Variant 2", 108444615887358, 0.28)
-RegisterAnim("Skills", "Kick Course",  "track:Kick Course",  0.18)
+RegisterAnim("Skills", "Kick Course",  "track:Kick Course",  0.20)
 RegisterAnim("Skills", "Blood Grab",   "track:Blood Grab",   0.28)
 RegisterAnim("Skills", "Blood Barrage Track", "track:Blood Barrage", 0.28)
 ParryData["track:Kick Course"].multiHit = true
 ParryData["track:Kick Course"].hitInterval = 0.18
+
+-- Kick Course plays three separate attack tracks. Register their numeric IDs
+-- before the general Skills scan so every kick uses the requested table delay.
+-- Each track receives one timed response; there is no artificial flurry loop
+-- on these individual sweeps.
+RegisterAnim("Kick Course", "Sweep 1", 105194802958536, 0.20)
+RegisterAnim("Kick Course", "Sweep 2", 137833605474742, 0.20)
+RegisterAnim("Kick Course", "Sweep 3", 113266577472054, 0.20)
 
 -- Register the remaining skill animations without duplicating any existing
 -- numeric entry.  A skill folder also contains setup, victim, idle, and
