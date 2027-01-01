@@ -86,8 +86,9 @@ local function handle(command)
             assert(patch.action == "parry" or patch.action == "dodge", "Invalid parry action")
             assert(patch.trigger == "delay" or patch.trigger == "distance", "Invalid trigger")
             assert(type(patch.delay) == "number" and patch.delay >= 0 and patch.delay <= 10, "Delay must be 0–10")
-            assert(type(patch.distance) == "number" and patch.distance > 0 and patch.distance <= 100,
-                "Distance must be greater than 0 and at most 100")
+            assert(type(patch.distance) == "number" and patch.distance > 0 and patch.distance < math.huge,
+                "Distance must be a positive finite number")
+            if patch.distance ~= entry.distance then entry.rangeOverride = patch.distance end
             for _, key in ipairs({"enabled", "action", "trigger", "delay", "distance"}) do
                 entry[key] = patch[key]
             end

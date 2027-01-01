@@ -283,6 +283,7 @@ local CustomEntries = {}   -- [id] = { name, delay, action, dist }
 local function IsModified(d)
     local f = d.def
     return d.enabled ~= f.enabled
+        or d.rangeOverride ~= nil
         or d.action ~= f.action
         or d.trigger ~= f.trigger
         or math.abs(d.delay - f.delay) > 1e-4
@@ -292,11 +293,13 @@ end
 local function Snapshot(d)
     return {
         enabled = d.enabled, action = d.action, delay = d.delay,
-        trigger = d.trigger, distance = d.distance,
+        trigger = d.trigger, distance = d.distance, rangeOverride = d.rangeOverride,
     }
 end
 
 local function ApplyOverride(d, ov)
+    local range = tonumber(ov.rangeOverride)
+    if range and range > 0 and range < math.huge then d.rangeOverride = range end
     if type(ov.enabled) == "boolean" then d.enabled = ov.enabled end
     if ov.action == "parry" or ov.action == "dodge" then d.action = ov.action end
     if tonumber(ov.delay) then d.delay = tonumber(ov.delay) end
@@ -335,6 +338,7 @@ local function Touch(d)
 end
 
 local function ResetEntry(d)
+    d.rangeOverride = nil
     local f = d.def
     d.enabled, d.action, d.delay = f.enabled, f.action, f.delay
     d.trigger, d.distance = f.trigger, f.distance
@@ -607,7 +611,7 @@ local function HandleSwing(track, model, data)
     if not track.IsPlaying then return end
 
     local dist = Distance(model)
-    if not dist or dist > Config.ParryRange then return end
+    if not dist or dist > (data.rangeOverride or Config.ParryRange) then return end
     if Config.FacingCheck and not IsFacingMe(model) then return end
 
     local speed = math.max(track.Speed, 0.05)
@@ -657,7 +661,7 @@ local function HandleSwing(track, model, data)
     if not model.Parent or not IsAlive(model) then return end
 
     local d = Distance(model)
-    if not d or d > Config.ParryRange then return end
+    if not d or d > (data.rangeOverride or Config.ParryRange) then return end
 
     dbg("respond:", data.style, data.name, data.action, string.format("%.1f studs", d))
     Respond(data)
@@ -678,7 +682,7 @@ local function HandleMultiHit(track, model, data)
         if not Config.AutoParry or not Config.Enabled then return end
         if not model.Parent or not IsAlive(model) then return end
         local dist = Distance(model)
-        if dist and dist <= Config.ParryRange
+        if dist and dist <= (data.rangeOverride or Config.ParryRange)
             and (not Config.FacingCheck or IsFacingMe(model)) then
             Respond(data)
         end

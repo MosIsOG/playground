@@ -506,7 +506,7 @@ local CountLabel = label(Main, {
     Font = Enum.Font.Gotham,
 })
 label(Main, {
-    Text = "(Dist) actions use the Distance column, others use Delay",
+    Text = "Distance is editable for every move; timed moves use it as their range limit",
     Position = UDim2.new(1, -420, 1, -34),
     Size = UDim2.fromOffset(400, 32),
     TextColor3 = Pal.sub,
@@ -718,7 +718,7 @@ local function BuildRow(d)
         actText.Text = ActionLabel(d)
         local isDist = d.trigger == "distance"
         setBox(delayBox, delayStroke, isDist and "—" or fmt(d.delay), not isDist)
-        setBox(distBox, distStroke, isDist and fmt(d.distance) or "—", isDist)
+        setBox(distBox, distStroke, fmt(d.rangeOverride or d.distance), true)
         resetBtn.Visible = IsModified(d)
     end
 
@@ -754,13 +754,14 @@ local function BuildRow(d)
     end)
 
     distBox.FocusLost:Connect(function()
-        if d.trigger == "distance" then
+        do
             local n = num(distBox.Text)
-            if n and n > 0 and n <= 100 then
-                d.distance = math.floor(n * 1000 + 0.5) / 1000
+            if n and n > 0 and n < math.huge then
+                d.distance = n
+                d.rangeOverride = d.distance
                 Touch(d)
             else
-                Library:Notify("Distance must be 1 - 100 studs", 3)
+                Library:Notify("Distance must be a positive finite number of studs", 3)
             end
         end
         obj.Refresh()
